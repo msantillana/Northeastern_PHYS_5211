@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 3: Ill-Conditioned Problems & Cancellation in Linear Algebra — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 3 — Ill-Conditioned Problems &amp; Cancellation in Linear Algebra</h1>
+    <p class="meta">Thursday, Sept 17 · Problem Set 1 assigned · Foundations</p>
+    <p class="meta">Class notes prepared by Minami Ueda · <a href="../archive/PHYS5211__class_3__Gaussian_elimination_pivoting_and_conditioning.html">View the original interactive lecture page →</a></p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Explain why a stored sum that stops changing does not prove that a series converges.</li>
+      <li>Show how a small pivot in Gaussian elimination destroys information in finite precision, and how a row interchange repairs it.</li>
+      <li>Distinguish an <em>unstable algorithm</em> from an <em>ill-conditioned problem</em>.</li>
+      <li>Estimate a condition number as an amplification factor: output change divided by input change.</li>
+    </ul>
+
+    <h2>1. Recap: floating-point sums can "converge" when the math does not</h2>
+    <p>A floating-point system is a finite set of numbers. Two consequences from last session carry forward. First, rounding means the implemented operations need not be associative: $\mathrm{fl}(\mathrm{fl}(a+b)+c)$ can differ from $\mathrm{fl}(a+\mathrm{fl}(b+c))$. Second, a nonzero increment can vanish when it is added to a much larger number.</p>
+    <p>The harmonic series makes the second point vivid. Its terms tend to zero, but the series diverges, since</p>
+    $$H_N=\sum_{i=1}^{N}\frac1i \;\ge\; \int_1^{N+1}\frac{dt}{t}=\ln(N+1)\longrightarrow\infty .$$
+    <p>In floating point, the partial sum eventually stops changing. Three mechanisms can end the growth, and the computational question is which happens first:</p>
+    <div class="table-scroll"><table>
+      <tr><th>Mechanism</th><th>What happens</th></tr>
+      <tr><td>Loss of a small increment (stagnation)</td><td>$\mathrm{fl}(\widehat H_{n-1}+1/n)=\widehat H_{n-1}$ although $1/n\neq 0$.</td></tr>
+      <tr><td>Underflow of the term</td><td>$1/n$ itself rounds to zero.</td></tr>
+      <tr><td>Overflow of the sum</td><td>The partial sum exceeds the largest finite number.</td></tr>
+    </table></div>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> any series whose terms tend to zero will appear to converge in floating-point arithmetic, regardless of its true convergence properties. A stalled sum is evidence about the arithmetic, not about the series.
+    </div>
+
+    <h2>2. Small pivots: same problem, different operation order</h2>
+    <p>Gaussian elimination removes one unknown at a time by subtracting a multiple of the pivot row. The size of that multiple matters. Consider</p>
+    $$\begin{pmatrix}0.0001 & 1\\ 1 & 1\end{pmatrix}\begin{pmatrix}x_1\\x_2\end{pmatrix}=\begin{pmatrix}1\\2\end{pmatrix},\qquad x=\begin{pmatrix}10000/9999\\ 9998/9999\end{pmatrix}\approx\begin{pmatrix}1.0001\\0.9999\end{pmatrix}.$$
+
+    <div class="example-box">
+      <span class="label">Worked example: three significant decimal digits</span>
+      <p><strong>Original order.</strong> The pivot is $0.0001$, so the multiplier is $10^4$. The reduced second equation is exactly $-9999\,x_2=-9998$, but with $p=3$ digits both coefficients round to $-1.00\times 10^4$. Then $\widehat x_2=1$ and</p>
+      $$\widehat x_1=\frac{1-\widehat x_2}{0.0001}=0 .$$
+      <p>The tiny difference $1-x_2\approx 10^{-4}$ carried all the information about $x_1$; rounding erased it, giving a 100% error.</p>
+      <p><strong>Rows interchanged.</strong> The pivot is now $1$ and the multiplier is $10^{-4}$. The reduced equation $0.9999\,x_2=0.9998$ rounds to $x_2=1$, and back substitution uses $x_1=2-x_2=1$. The computed answer $(1,1)^T$ is accurate.</p>
+    </div>
+    <p>Nothing about the mathematical problem changed; only the order of operations did. Choosing large pivots by reordering rows is called <strong>pivoting</strong>, and it is the standard defense against this kind of cancellation inside an algorithm.</p>
+
+    <h2>3. Ill-conditioned problems: nearby inputs, different exact answers</h2>
+    <p>Some sensitivity belongs to the problem itself and no algorithm can remove it. Evaluate $x=\tan b$ near the asymptote at $\pi/2\approx1.5707963$:</p>
+    $$b=1.57079\Rightarrow \tan b\approx 158057.9,\qquad b^*=1.57078\Rightarrow \tan b^*\approx 61249.0 .$$
+    <p>An input change of $10^{-5}$ produces an output change of about $9.7\times10^4$, an amplification factor of roughly $10^{10}$. That ratio is the (absolute) <strong>condition number</strong> at this input:</p>
+    $$\text{cond}\approx\frac{|\delta x|}{|\delta b|}\approx 9.7\times 10^{9}.$$
+    <p>The tangent is continuous on $(-\pi/2,\pi/2)$, so the problem is mathematically well posed there. It is nevertheless ill conditioned near the endpoints. If the computer must replace $b$ by a nearby representable value, even a perfect evaluation of $\tan$ returns a very different number from the one we wanted.</p>
+
+    <h3>The linear-algebra version</h3>
+    <p>The same phenomenon appears when columns are nearly dependent. With $A=\begin{pmatrix}1&1\\1&1.0001\end{pmatrix}$ held fixed:</p>
+    $$b=\begin{pmatrix}2\\2\end{pmatrix}\Rightarrow x=\begin{pmatrix}2\\0\end{pmatrix},\qquad b^*=\begin{pmatrix}2\\2.0001\end{pmatrix}\Rightarrow x^*=\begin{pmatrix}1\\1\end{pmatrix}.$$
+    <p>Both answers are exact. A change of $10^{-4}$ in one entry of $b$ moves the solution by order one. Geometrically, the two equations describe nearly parallel lines, so their intersection slides a long way when either line shifts slightly. Here $\det A=10^{-4}\neq 0$: the matrix is invertible, and every textbook criterion for a unique solution holds, yet the answer is extremely sensitive to the data.</p>
+
+    <div class="warning-banner">
+      <strong>Watch out:</strong> invertibility ($\det A\neq0$, independent columns, trivial null space) answers an existence-and-uniqueness question. It says nothing about how sensitive the solution is. And in finite precision, the equivalent exact-arithmetic tests need not agree with each other.
+    </div>
+
+    <h2>4. Three sources of numerical error</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Source</th><th>What changes</th><th>Example from today</th></tr>
+      <tr><td>Representation error</td><td>The intended input is replaced by a nearby floating-point number.</td><td>Storing $b^*$ instead of $b$.</td></tr>
+      <tr><td>Rounding and cancellation in an algorithm</td><td>Intermediate results lose information, depending on operation order.</td><td>Small pivot gives $(0,1)^T$; interchanged rows give $(1,1)^T$.</td></tr>
+      <tr><td>Ill-conditioning of the problem</td><td>Small input changes produce large exact output changes.</td><td>$\tan b$ near $\pi/2$; nearly dependent columns.</td></tr>
+    </table></div>
+    <p>Better operation ordering fixes the second row. Nothing fixes the third except reformulating the problem or obtaining more accurate data.</p>
+
+    <h2>AI tool connection</h2>
+    <p>Problem Set 1 is completed with an AI coding tool. For the harmonic series, first predict by hand which stopping mechanism occurs first in single precision and at roughly which $n$; then run the experiment. A useful back-of-the-envelope test compares the next term with the local spacing of the partial sum, $1/n\sim\varepsilon_{\text{mach}}\,|\widehat H_n|$. Your write-up should explain the numerical cause, not just report the number the program or the assistant printed.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>A floating-point sum that stops changing does not prove convergence.</li>
+      <li>Small pivots amplify rounding; row interchanges (pivoting) fix this algorithmic problem.</li>
+      <li>A condition number measures how much a problem amplifies input changes, independent of the algorithm.</li>
+      <li>Well posed and well conditioned are different properties.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Chapter 1 (conditioning, stability) and Chapter 2 (Gaussian elimination, pivoting). The <a href="../archive/PHYS5211__class_3__Gaussian_elimination_pivoting_and_conditioning.html">original interactive notes</a> for this class have sliders for the tangent example, the three-digit elimination, and the nearly parallel lines.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-02.html">← Previous lecture</a>
+    <a href="lecture-04.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

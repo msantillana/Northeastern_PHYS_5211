@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 6: Pivoting, Repeated Solves for the Heat Equation & Introduction to Least Squares — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 6 — Pivoting, Repeated Solves for the Heat Equation &amp; Introduction to Least Squares</h1>
+    <p class="meta">Tuesday, Sept 29 · Linear Algebra</p>
+    <p class="meta">Class notes prepared by Minami Ueda · <a href="../archive/PHYS5211__class_6__Linear_systems_and_least_squares.html">View the original interactive lecture page →</a></p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Explain why zero pivots and small pivots are different failures.</li>
+      <li>Build the tridiagonal system for a steady heated rod and factor it in closed form.</li>
+      <li>Use one LU factorization for every time step of the backward-Euler heat equation.</li>
+      <li>Set up a least-squares problem and derive the normal equations $A^TA\hat x=A^Ty$.</li>
+    </ul>
+
+    <h2>1. Two ways a pivot can fail</h2>
+    <p>A <strong>zero pivot</strong> makes the multiplier $a_{ik}/a_{kk}$ undefined, so elimination stops even in exact arithmetic; for $\begin{pmatrix}0&1\\1&1\end{pmatrix}$ a row swap fixes it. A <strong>small pivot</strong> lets elimination finish but produces large multipliers that wash out information through rounding (the $0.0001$ example from Sept 17). Partial pivoting addresses both.</p>
+
+    <h2>2. The steady rod: one grid point, one matrix row</h2>
+    <p>For $-u''=f$ on $[0,1]$ with $u(0)=\alpha$, $u(1)=\beta$ and $n$ interior nodes,</p>
+    $$-u_{j-1}+2u_j-u_{j+1}=h^2f(x_j),\qquad j=1,\dots,n,$$
+    <p>so each interior temperature sits at the average of its neighbors plus a heating term. The boundary values move to the right-hand side. Eliminating down the diagonal gives pivots $2,\tfrac32,\tfrac43,\dots,\tfrac{n+1}{n}$ and multipliers $-\tfrac12,-\tfrac23,\dots,-\tfrac{n-1}{n}$, so</p>
+    $$A_n=LU,\qquad L=\text{unit lower bidiagonal},\quad U=\text{upper bidiagonal},$$
+    <p>and both the factorization and each solve take $O(n)$ operations.</p>
+
+    <h2>3. The heat equation: factor once, solve many times</h2>
+    <p>For $u_t-\kappa u_{xx}=f$, sample in space and step in time with backward Euler. With mesh ratio $r=\kappa\Delta t/h^2$, every time step requires solving</p>
+    $$(I+rA_n)\,\mathbf u^{k+1}=\mathbf u^k+\Delta t\,\mathbf f^{k+1}+\text{boundary terms}.$$
+    <p>The matrix $M=I+rA_n$ is the same at every step when $h$, $\Delta t$, and $\kappa$ are fixed. So we factor $M=LU$ once and, at each step, do only a forward and a back substitution.</p>
+    <div class="example-box">
+      <span class="label">Worked example: five interior nodes, $r=1$</span>
+      <p>With $h=1/6$, $\kappa=1$, $\Delta t=1/36$, the pivots of $M$ are $3,\tfrac83,\tfrac{21}{8},\tfrac{55}{21},\tfrac{144}{55}$. Starting from $u(x,0)=\sin\pi x$ with zero boundary values, the center temperature after successive steps is</p>
+      <div class="table-scroll"><table>
+        <tr><th>Step $k$</th><td>0</td><td>1</td><td>2</td><td>3</td><td>36</td></tr>
+        <tr><th>$u_3^k$</th><td>1.000000</td><td>0.788675</td><td>0.622008</td><td>0.490563</td><td>0.000194</td></tr>
+      </table></div>
+      <p>Reaching $T=1$ takes 36 steps: one factorization and 36 pairs of triangular solves.</p>
+    </div>
+    <pre><code>from scipy.linalg import lu_factor, lu_solve
+lu, piv = lu_factor(M)            # once, outside the loop
+for k in range(steps):
+    u = lu_solve((lu, piv), u)    # two O(n) triangular solves per step (with banded storage)</code></pre>
+
+    <h2>4. Least squares: more equations than unknowns</h2>
+    <p>Fit a line through the origin, $p(t)=xt$, to measurements at $t=2,3,4$. Requiring an exact fit gives three equations for one unknown:</p>
+    $$\begin{pmatrix}2\\3\\4\end{pmatrix}x=\begin{pmatrix}y_1\\y_2\\y_3\end{pmatrix}.$$
+    <p>For data such as $(4,6,0)^T$ no single $x$ works. Least squares picks the slope that minimizes the total squared error</p>
+    $$J(x)=(2x-y_1)^2+(3x-y_2)^2+(4x-y_3)^2,\qquad J'(x)=0\ \Rightarrow\ \hat x=\frac{2y_1+3y_2+4y_3}{29}.$$
+    <p>For $(4,6,0)^T$ this gives $\hat x=26/29\approx0.897$.</p>
+
+    <h3>Vector form and the normal equations</h3>
+    <p>Writing $J(x)=\|\mathbf a x-\mathbf y\|_2^2$ and expanding with transposes gives the scalar normal equation $(\mathbf a^T\mathbf a)\hat x=\mathbf a^T\mathbf y$. With several predictors, the tall $m\times n$ design matrix $A$ replaces $\mathbf a$:</p>
+    $$\hat{\mathbf x}=\arg\min_{\mathbf x}\|A\mathbf x-\mathbf y\|_2^2\quad\Longrightarrow\quad \nabla J=2A^T(A\mathbf x-\mathbf y)=0\quad\Longrightarrow\quad A^TA\,\hat{\mathbf x}=A^T\mathbf y.$$
+    <p>The rectangular problem has become a square $n\times n$ system, which LU (or Cholesky, since $A^TA$ is symmetric positive definite when the columns are independent) can solve.</p>
+
+    <h2>Discussion questions</h2>
+    <ul>
+      <li>Where do Gaussian assumptions enter the <em>statistical</em> interpretation of a least-squares fit, as opposed to the algebra?</li>
+      <li>How should we choose the model functions and the number of coefficients?</li>
+      <li>How can the same formulation be used for interpolation and Fourier decomposition?</li>
+    </ul>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Zero pivots stop elimination; small pivots silently corrupt it. Pivoting handles both.</li>
+      <li>Implicit time stepping turns a PDE into a sequence of linear solves with the same matrix: factor once.</li>
+      <li>Least squares chooses the coefficients minimizing $\|A\mathbf x-\mathbf y\|_2^2$; setting the gradient to zero gives the normal equations.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Sections 2.5 and 3.1–3.2; Chapter 11 for the heat equation. The <a href="../archive/PHYS5211__class_6__Linear_systems_and_least_squares.html">original interactive notes</a> for this class have the grid-to-matrix explorer, step-through tridiagonal elimination, linked least-squares plots, and runnable Python. See also the BVP and heat-equation slide deck on the course homepage.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-05.html">← Previous lecture</a>
+    <a href="lecture-07.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

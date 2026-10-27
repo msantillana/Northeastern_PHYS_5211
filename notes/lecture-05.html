@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 5: LU Factorization Algorithm; Pivoting & Operation Count — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 5 — LU Factorization Algorithm; Pivoting &amp; Operation Count</h1>
+    <p class="meta">Thursday, Sept 24 · Linear Algebra</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Write the LU factorization as an algorithm that overwrites $A$ in place.</li>
+      <li>Apply partial pivoting and interpret the result as $PA=LU$.</li>
+      <li>Count operations: $\tfrac23 n^3$ to factor, about $2n^2$ per right-hand side.</li>
+      <li>See how a second-order differential equation produces a sparse, tridiagonal linear system.</li>
+    </ul>
+
+    <h2>1. The algorithm</h2>
+    <p>At step $k$, the pivot $a_{kk}$ is used to zero every entry below it. The multipliers can be stored in the zeros they create, so the computer needs no extra memory for $L$:</p>
+<pre><code>def lu_inplace(A):
+    n = A.shape[0]
+    for k in range(n - 1):
+        for i in range(k + 1, n):
+            A[i, k] /= A[k, k]                 # multiplier l_ik, stored below the diagonal
+            A[i, k+1:] -= A[i, k] * A[k, k+1:] # update the trailing row
+    return A   # strict lower part = L (unit diagonal implied), upper part = U</code></pre>
+    <p>The innermost line touches an $(n-k)\times(n-k)$ trailing block. That block update is where the work lives.</p>
+
+    <h2>2. Partial pivoting: $PA=LU$</h2>
+    <p>Before eliminating column $k$, swap in the row whose entry in that column is largest in magnitude. Every multiplier then satisfies $|\ell_{ik}|\le 1$, which keeps rounding errors from being amplified (the small-pivot disaster from Sept 17). The swaps are collected in a permutation matrix $P$.</p>
+    <div class="example-box">
+      <span class="label">Worked example: the matrix from Sept 22, now with pivoting</span>
+      <p>For $A=\begin{pmatrix}2&1&1\\4&1&0\\-2&2&1\end{pmatrix}$: column 1 has largest entry $4$ (row 2), so swap rows 1 and 2. Multipliers $0.5$ and $-0.5$ leave the trailing entries $0.5$ and $2.5$ in column 2; $2.5$ is larger, so swap again. The final multiplier is $0.5/2.5=0.2$:</p>
+      $$\underbrace{\begin{pmatrix}0&1&0\\0&0&1\\1&0&0\end{pmatrix}}_{P}A=\underbrace{\begin{pmatrix}1&0&0\\-0.5&1&0\\0.5&0.2&1\end{pmatrix}}_{L}\underbrace{\begin{pmatrix}4&1&0\\0&2.5&1\\0&0&0.8\end{pmatrix}}_{U}.$$
+      <p>Compare with the unpivoted factors from Sept 22: different $L$ and $U$, same solution, and every $|\ell_{ik}|\le1$. To solve $Ax=b$, permute first: $Ly=Pb$, then $Ux=y$.</p>
+    </div>
+    <p>This is what <code>scipy.linalg.lu_factor</code> and MATLAB's <code>[L,U,P]=lu(A)</code> compute. Complete pivoting (rows and columns) is more robust still but rarely needed in practice.</p>
+
+    <h2>3. Operation count</h2>
+    <p>At step $k$ the trailing update costs one multiplication and one subtraction for each of $(n-k)^2$ entries:</p>
+    $$\sum_{k=1}^{n-1}2(n-k)^2=2\sum_{r=1}^{n-1}r^2=\frac{n(n-1)(2n-1)}{3}=\frac23n^3+O(n^2).$$
+    <p>Forward substitution costs about $n^2$ operations and back substitution about $n^2$ more.</p>
+    <div class="table-scroll"><table>
+      <tr><th>Stage</th><th>Leading cost</th><th>How often</th></tr>
+      <tr><td>LU factorization</td><td>$\tfrac23 n^3$</td><td>Once per matrix</td></tr>
+      <tr><td>Forward + back substitution</td><td>$2n^2$</td><td>Once per right-hand side</td></tr>
+      <tr><td>Forming $A^{-1}$ explicitly</td><td>$\approx 2n^3$</td><td>Almost never worth it</td></tr>
+    </table></div>
+    <p>Doubling $n$ multiplies the factorization time by about eight. For $n=10^4$ that is roughly $7\times10^{11}$ operations; for the right-hand-side solves, only $2\times10^8$.</p>
+
+    <h2>4. Sparse systems from a second-order ODE</h2>
+    <p>Discretize $u''(x)=f(x)$ on a uniform grid with spacing $h$ by the centered second difference</p>
+    $$u''(x_i)\approx\frac{u_{i-1}-2u_i+u_{i+1}}{h^2}.$$
+    <p>Each equation involves only a node and its two neighbors, so the matrix is <strong>tridiagonal</strong>: about $3n$ nonzeros out of $n^2$. Elimination on a tridiagonal matrix creates no new nonzeros (no fill-in): each step computes one multiplier and updates one diagonal entry. The cost drops from $\tfrac23n^3$ to $O(n)$. This is the <strong>Thomas algorithm</strong>, and it is why structure matters as much as size. The next session develops this example in full.</p>
+
+    <div class="warning-banner">
+      <strong>Watch out:</strong> a dense LU routine applied to a sparse matrix still does $O(n^3)$ work, because it does not know the zeros are there. Use banded or sparse solvers (<code>scipy.linalg.solve_banded</code>, <code>scipy.sparse.linalg.splu</code>) to get the $O(n)$ cost.
+    </div>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool to implement LU with partial pivoting, then verify it yourself: check $\|PA-LU\|$, confirm every $|\ell_{ik}|\le1$, and time it for $n=250,500,1000$ to see whether the run time scales like $n^3$. If it does not, explain why (vectorization, BLAS, cache effects).</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>LU overwrites $A$: multipliers below the diagonal, $U$ on and above it.</li>
+      <li>Partial pivoting gives $PA=LU$ with $|\ell_{ik}|\le1$ and is the default in numerical libraries.</li>
+      <li>Factoring costs $\tfrac23n^3$; each subsequent solve costs $2n^2$.</li>
+      <li>Differential equations produce sparse matrices; exploiting the sparsity changes the cost from cubic to linear.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Sections 2.4.2–2.4.5 (pivoting, implementation, complexity) and 2.5 (banded systems). The operation-count derivation is also worked out in the <a href="../archive/PHYS5211__class_6__Linear_systems_and_least_squares.html#operation-counts">Sept 29 interactive notes</a>.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-04.html">← Previous lecture</a>
+    <a href="lecture-06.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

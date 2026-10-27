@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 7: Normal Equations, Uncertainty in Regression & Basis Functions — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 7 — Normal Equations, Uncertainty in Regression &amp; Basis Functions</h1>
+    <p class="meta">Thursday, Oct 1 · Least Squares</p>
+    <p class="meta">Class notes prepared by Minami Ueda · <a href="../archive/PHYS5211__class_7__Least_squares_and_basis_functions.html">View the original interactive lecture page →</a></p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Derive the bidiagonal LU factors and the dense inverse of the finite-difference matrix for $u''=f$, and explain why we never form the inverse.</li>
+      <li>Quantify the uncertainty of a least-squares slope: standard error, confidence interval, hypothesis test.</li>
+      <li>Recognize when a good fit hides a bad model (pooling two groups).</li>
+      <li>Write any linear least-squares fit as a basis expansion and interpret it as an orthogonal projection.</li>
+    </ul>
+
+    <h2>1. Using agents: LU and the inverse of $\mathrm{tridiag}(1,-2,1)$ for $n=20$</h2>
+    <p>The in-class exercise asked an AI agent to factor the finite-difference matrix for $u''=f$, $u(a)=\alpha$, $u(b)=\beta$, with $h=(b-a)/(N+1)$:</p>
+    $$A=\frac1{h^2}T,\qquad T=\mathrm{tridiag}(1,-2,1),\qquad \frac{u_{i-1}-2u_i+u_{i+1}}{h^2}=u''(x_i)+\frac{h^2}{12}u^{(4)}(\xi_i).$$
+    <p>The scheme is second-order accurate. Matching entries of $T=LU$ with $L$ unit lower bidiagonal and $U$ upper bidiagonal (superdiagonal $1$) gives a recurrence with a closed-form solution:</p>
+    $$d_1=-2,\quad d_i=-2-\frac1{d_{i-1}}\quad\Longrightarrow\quad d_i=-\frac{i+1}{i},\qquad l_i=\frac1{d_{i-1}}=-\frac{i-1}{i}.$$
+    <p>Every pivot satisfies $-2\le d_i&lt;-1$, so no pivoting is needed, and $\det T=\prod d_i=(-1)^N(N+1)$.</p>
+
+    <h3>The inverse is dense</h3>
+    <p>The inverses of the bidiagonal factors are triangular with simple entries, $(L^{-1})_{ij}=j/i$ for $i\ge j$ and $(U^{-1})_{ij}=-i/(j+1)$ for $i\le j$. Multiplying them gives</p>
+    $$(A^{-1})_{ij}=-\frac{h^2}{N+1}\,\min(i,j)\,\bigl(N+1-\max(i,j)\bigr).$$
+    <p>Every entry is negative: $A^{-1}$ is full even though $A$ has only three diagonals. Physically, forcing at any one point affects the solution everywhere. In fact $(A^{-1})_{ij}=h\,G(x_i,x_j)$, where $G(x,s)=-\min(x,s)\bigl(1-\max(x,s)\bigr)$ is the continuous Green's function on $[0,1]$.</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> for $N=20$, $A$ has 58 nonzeros out of 400 while $A^{-1}$ has all 400. For large grids, storing and multiplying by $A^{-1}$ costs $O(N^2)$ per solve versus $O(N)$ with the bidiagonal factors. Solve with $L$ and $U$; never form the inverse.
+    </div>
+    <p>Refining the grid improves accuracy but worsens conditioning: the eigenvalues are $\lambda_k=-\tfrac{4}{h^2}\sin^2\!\frac{k\pi}{2(N+1)}$, so $\kappa(A)\approx 4(N+1)^2/\pi^2=O(h^{-2})$. Full derivations, the $N=20$ factors, and the entire $20\times20$ inverse are in the handout:</p>
+    <p><a href="../handouts/2026-10-01-finite-difference-uxx.pdf">Handout: Finite-difference discretization of $u''=f$ (PDF)</a></p>
+
+    <h2>2. How good is a fitted slope?</h2>
+    <p>Generate $y_i=a x_i+\varepsilon_i$ with $x_i\sim U(0,100)$ and $\varepsilon_i\sim\mathcal N(0,5^2)$, and fit a line through the origin. The design matrix is the single column $(x_1,\dots,x_n)^T$, and the normal equation is one scalar equation:</p>
+    $$\Bigl(\sum_i x_i^2\Bigr)\hat a=\sum_i x_iy_i,\qquad\hat a=\frac{\sum_i x_iy_i}{\sum_i x_i^2}.$$
+    <p>Under the independent, equal-variance Gaussian model, the residuals $r_i=y_i-\hat a x_i$ give the noise estimate, the slope's standard error, and a $t$ statistic:</p>
+    $$s^2=\frac{\sum_i r_i^2}{n-1},\qquad \mathrm{SE}(\hat a)=\frac{s}{\sqrt{\sum_i x_i^2}},\qquad \frac{\hat a-a_0}{\mathrm{SE}(\hat a)}\sim t_{n-1}\ \text{ under }H_0:a=a_0 .$$
+    <div class="example-box">
+      <span class="label">Worked example: 100 points with true slope $a=2.5$</span>
+      <p>$311017.35\,\hat a=778253.46$ gives $\hat a\approx2.5023$, with $\mathrm{SE}=0.0088$ and 95% confidence interval $[2.485,\,2.520]$.</p>
+      <div class="table-scroll"><table>
+        <tr><th>Null hypothesis</th><th>Test result</th><th>Interpretation</th></tr>
+        <tr><td>$H_0:a=0$</td><td>$t=283.5$, $p\approx7\times10^{-146}$</td><td>Overwhelming evidence against a zero slope.</td></tr>
+        <tr><td>$H_0:a=2.5$</td><td>$t=0.26$, $p=0.80$</td><td>No evidence against the generating slope.</td></tr>
+      </table></div>
+      <p>The estimate and its standard error are identical in both rows; only the null hypothesis changed. A p-value only means something together with its hypothesis.</p>
+    </div>
+    <h3>Confidence and prediction intervals</h3>
+    <p>With $S_{xx}=\sum_i x_i^2$, the pointwise 95% intervals are</p>
+    $$\text{mean response at }x:\ \ \hat a x\pm t_{0.975,n-1}\,\mathrm{SE}(\hat a)\,|x|,\qquad \text{new observation at }x:\ \ \hat a x\pm t_{0.975,n-1}\,s\sqrt{1+\frac{x^2}{S_{xx}}}.$$
+    <p>At the origin the confidence band has zero width (the model forces the mean to zero), while the prediction band stays open because of observation noise.</p>
+    <h3>Subsampling</h3>
+    <p>A random 50-point subset gives $\hat a=2.4966$ with $\mathrm{SE}=0.0137$. Because $S_{xx}$ grows roughly in proportion to $n$, $\mathrm{SE}\propto1/\sqrt n$ and $\mathrm{SE}_{50}/\mathrm{SE}_{100}\approx\sqrt2$. Overlapping subsets share data and noise, so their spread is a stability check, not a set of independent replications.</p>
+
+    <h3>A stable estimate of the wrong model</h3>
+    <p>Now generate 100 points in each of two groups with slopes $1.0$ and $0.5$ and fit a single shared slope. The pooled estimate is a weighted average of the separate fits,</p>
+    $$\hat a_{\text{pooled}}=\frac{S_A\hat a_A+S_B\hat a_B}{S_A+S_B},\qquad S_g=\sum_{i\in g}x_i^2,$$
+    <p>with weights near $0.49$ and $0.51$, giving $\hat a_{\text{pooled}}\approx0.7495$. Repeated subsets return about $0.75$ every time: the estimate is perfectly stable. But each pooled residual is $r_i=\varepsilon_i+(a_{g(i)}-\hat a_{\text{pooled}})x_i\approx\varepsilon_i\pm0.25x_i$, which fans out into two diverging bands, and the residual standard deviation is about 16.0 instead of the true noise level of 5.</p>
+    <p>Giving each group its own column, $A_{\text{two}}=\begin{pmatrix}\mathbf x^{(A)}&\mathbf 0\\\mathbf 0&\mathbf x^{(B)}\end{pmatrix}$, makes the columns orthogonal, so $A_{\text{two}}^TA_{\text{two}}=\mathrm{diag}(S_A,S_B)$ and the normal equations split into the two separate fits. The residual standard deviation drops to 5.4. Comparing the two models,</p>
+    $$F=\frac{(\mathrm{RSS}_1-\mathrm{RSS}_2)/1}{\mathrm{RSS}_2/198}\approx\frac{51030-5798}{5798/198}\approx1545,\qquad p\approx2\times10^{-95},$$
+    <p>which is overwhelming evidence against a shared slope.</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> stability of an estimate and adequacy of a model are different questions. Always look at the residuals. Gaussian assumptions are not needed to compute $\hat x$; they are needed for standard errors, intervals, and tests (and they make least squares the maximum-likelihood estimator).
+    </div>
+
+    <h2>3. Basis functions and projection</h2>
+    <p>Any linear least-squares fit has the form</p>
+    $$p(t)=\sum_{j=1}^n x_j\,\phi_j(t),\qquad A_{ij}=\phi_j(t_i),\qquad A^TA\,\hat{\mathbf x}=A^T\mathbf y .$$
+    <p>The basis functions can be curved (polynomials $1,t,t^2,\dots$), oscillatory (sines and cosines), or localized; the problem stays linear because the coefficients enter linearly. Geometrically, $A\hat{\mathbf x}$ is the orthogonal projection of $\mathbf y$ onto the column space of $A$, and the residual is perpendicular to every column: $A^T\mathbf r=0$.</p>
+    <div class="table-scroll"><table>
+      <tr><th>Dimensions</th><th>Interpretation</th></tr>
+      <tr><td>$m&gt;n$</td><td>Overdetermined: full column rank gives a unique least-squares solution.</td></tr>
+      <tr><td>$m=n$</td><td>Square: an invertible $A$ gives exact interpolation.</td></tr>
+      <tr><td>$m&lt;n$</td><td>Underdetermined: many coefficient vectors fit equally well; regularization (e.g. the lasso) expresses a preference.</td></tr>
+    </table></div>
+
+    <h3>Orthogonality and Fourier coefficients</h3>
+    <p>With the basis $\sin t,\sin2t,\dots$ on $[0,\pi]$, distinct harmonics are orthogonal, $\int_0^\pi\sin jt\,\sin kt\,dt=0$ for $j\neq k$. On a uniform grid the sampled columns are orthogonal too, so $A^TA$ is diagonal and each coefficient is computed independently. On irregular grids the off-diagonal entries reappear. Wavelets, introduced briefly, use localized basis functions instead of global sinusoids.</p>
+    <p>The same idea solves differential equations: substitute $u(x)\approx\sum_j c_j\phi_j(x)$, differentiate the basis functions, and impose the equation at chosen points to get a linear system for the $c_j$.</p>
+
+    <h2>AI tool connection</h2>
+    <p>For the agent exercise, predict before you prompt: is $T^{-1}$ sparse? Then ask the agent for $L$, $U$, and $T^{-1}$ for $n=20$, and verify against the closed forms above. When an agent fits a regression, ask it for the residual plot and the standard error, and check whether the model, not only the arithmetic, is right.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Sparse matrices can have dense inverses; solve with the factors.</li>
+      <li>Grid refinement trades discretization error ($O(h^2)$) for conditioning ($O(h^{-2})$).</li>
+      <li>A least-squares coefficient comes with uncertainty; residuals reveal model misspecification.</li>
+      <li>Least squares is a projection onto the span of the chosen basis; orthogonal bases decouple the coefficients.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Chapter 3. The <a href="../archive/PHYS5211__class_7__Least_squares_and_basis_functions.html">original interactive notes</a> include the matrix-structure explorer (sparse $T$, bidiagonal factors, dense inverse), the slope-uncertainty and pooling simulators, polynomial fitting, a Fourier Gram-matrix demo, and a 3-D projection animation.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-06.html">← Previous lecture</a>
+    <a href="lecture-08.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

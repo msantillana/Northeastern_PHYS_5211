@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 4: Solving Pset 1 with AI Agents; Gaussian Elimination & LU Factorization — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 4 — Solving Pset 1 with AI Agents; Gaussian Elimination &amp; LU Factorization</h1>
+    <p class="meta">Tuesday, Sept 22 · Linear Algebra</p>
+    <p class="meta">Class notes prepared by Minami Ueda · <a href="../archive/PHYS5211__class_4__Gaussian_elimination_and_LU_factorization.html">View the original interactive lecture page →</a></p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Interpret the Problem Set 1 experiments in terms of precision, exponent range, and subnormal numbers.</li>
+      <li>Carry out Gaussian elimination by hand and record each step as an elementary matrix.</li>
+      <li>Read off the factorization $A=LU$ from the elimination multipliers and use it to solve for several right-hand sides.</li>
+    </ul>
+
+    <h2>1. Problem Set 1 with AI agents: what the experiments actually measure</h2>
+    <p>The class reviewed a volunteer's AI-assisted notebook. The recurring theme: <strong>precision and range are different limitations</strong>. Precision sets the gap between neighboring numbers; the exponent range sets how large or small magnitudes can be.</p>
+    <div class="table-scroll"><table>
+      <tr><th>Experiment</th><th>Single precision</th><th>Double precision</th><th>What it probes</th></tr>
+      <tr><td>Halve $u$ until $\mathrm{fl}(1+u)=1$</td><td>stops at $u=2^{-24}$ after 24 halvings</td><td>stops at $u=2^{-53}$ after 53 halvings</td><td>Half the spacing above 1 ($\varepsilon_{\text{mach}}/2$); ties-to-even rounds back to 1.</td></tr>
+      <tr><td>Double until <code>Inf</code></td><td>last finite $2^{127}\approx1.7\times10^{38}$</td><td>last finite $2^{1023}\approx9.0\times10^{307}$</td><td>Upper exponent limit.</td></tr>
+      <tr><td>Multiply by 0.1 until 0</td><td>46 steps</td><td>324 steps</td><td>Lower limit, extended by subnormals down to $2^{-149}$ and $2^{-1074}$.</td></tr>
+      <tr><td>Harmonic series in <code>float32</code></td><td colspan="2">stagnates near $n\approx 2.1\times10^6$, long before underflow or overflow</td><td>Precision relative to the size of the partial sum.</td></tr>
+    </table></div>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> the final $u$ in the halving loop is not the smallest positive number. It is merely too small to change <em>this particular</em> accumulator. Subnormals extend the range by sacrificing significant bits, so relative precision deteriorates there.
+    </div>
+
+    <h2>2. Gaussian elimination by hand</h2>
+    <p>Solve $Ax=b$ with</p>
+    $$A=\begin{pmatrix}2&1&1\\4&1&0\\-2&2&1\end{pmatrix},\qquad b=\begin{pmatrix}1\\-2\\7\end{pmatrix}.$$
+    <div class="example-box">
+      <span class="label">Worked example</span>
+      <p>Column 1, pivot $2$: multipliers $\ell_{21}=2$, $\ell_{31}=-1$. Column 2, pivot $-1$: multiplier $\ell_{32}=-3$. Applying the same row operations to $b$,</p>
+      $$\left[\begin{array}{rrr|r}2&1&1&1\\4&1&0&-2\\-2&2&1&7\end{array}\right]\longrightarrow\left[\begin{array}{rrr|r}2&1&1&1\\0&-1&-2&-4\\0&3&2&8\end{array}\right]\longrightarrow\left[\begin{array}{rrr|r}2&1&1&1\\0&-1&-2&-4\\0&0&-4&-4\end{array}\right].$$
+      <p>Back substitution from the bottom: $x_3=1$, $x_2=2$, $x_1=-1$. Check: $A(-1,2,1)^T=(1,-2,7)^T$.</p>
+    </div>
+
+    <h2>3. Elimination matrices and $A=LU$</h2>
+    <p>Each row operation "$R_i\leftarrow R_i-\ell_{ij}R_j$" is left multiplication by an identity matrix with $-\ell_{ij}$ in position $(i,j)$. The whole elimination is</p>
+    $$U=E_{32}E_{31}E_{21}A,\qquad L^{-1}=E_{32}E_{31}E_{21}=\begin{pmatrix}1&0&0\\-2&1&0\\-5&3&1\end{pmatrix}.$$
+    <p>Inverting this product is unnecessary: the multipliers themselves fill $L$,</p>
+    $$A=LU,\qquad L=\begin{pmatrix}1&0&0\\2&1&0\\-1&-3&1\end{pmatrix},\qquad U=\begin{pmatrix}2&1&1\\0&-1&-2\\0&0&-4\end{pmatrix}.$$
+    <div class="warning-banner">
+      <strong>Watch out:</strong> $L$ is not $L^{-1}$ with the signs flipped. Here $(L^{-1})_{31}=-5$ while $L_{31}=\ell_{31}=-1$. It is the individual multipliers that populate $L$.
+    </div>
+
+    <h2>4. Why factor? Reuse across right-hand sides</h2>
+    <p>With $A=LU$, solving $Ax=b$ becomes two triangular solves:</p>
+    $$Ly=b\ \ (\text{forward substitution}),\qquad Ux=y\ \ (\text{back substitution}).$$
+    <p>The multipliers depend on $A$ only, never on $b$. Once $L$ and $U$ are stored, each new right-hand side costs just the two substitutions. This is the property that makes LU so valuable when the same operator is applied to many forcings.</p>
+
+    <h2>5. Operators: from matrices to differential equations</h2>
+    <p>A matrix maps vectors to vectors; a linear differential operator maps functions to functions. Newton's law with a prescribed force reads</p>
+    $$m\,u''(t)=F(t)\quad\Longleftrightarrow\quad \mathcal A u=F,\qquad \mathcal A=m\frac{d^2}{dt^2}.$$
+    <p>After discretization (and with boundary or initial conditions), $\mathcal A$ becomes a matrix, and factoring it once lets us solve for many different forces. Functional analysis is the generalization of linear algebra that makes this analogy precise.</p>
+
+    <h2>6. A first look at pivoting</h2>
+    <p>Elimination can hit a zero pivot even when $A$ is invertible: for $A=\begin{pmatrix}0&1\\1&0\end{pmatrix}$ the first multiplier is undefined, yet the solution is simply $x_1=b_2$, $x_2=b_1$. Swapping rows reorders equations (and their right-hand sides); swapping columns reorders unknowns. Either works if the bookkeeping is kept.</p>
+
+    <h2>AI tool connection</h2>
+    <p>When an assistant produces a working notebook, test it the way we did in class: change the data type explicitly (<code>np.float32</code> vs <code>np.float64</code>), cast constants so the arithmetic stays in the intended format, and predict the output before running. Most incorrect AI answers on Pset 1 came from silent type promotion or from reporting a stopping index without explaining the mechanism.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Precision is relative; range is set by the exponent field. Subnormals trade precision for range.</li>
+      <li>Gaussian elimination is a product of elementary matrices; its multipliers are the entries of $L$.</li>
+      <li>Factor once, then solve cheaply for every new right-hand side.</li>
+      <li>Rows reorder equations, columns reorder unknowns.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Sections 2.4 (LU factorization) and 1.3 (floating point). The <a href="../archive/PHYS5211__class_4__Gaussian_elimination_and_LU_factorization.html">original interactive notes</a> include a local-spacing explorer for floating-point numbers, step-through row operations, and an LU solver for your own right-hand sides.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-03.html">← Previous lecture</a>
+    <a href="lecture-05.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

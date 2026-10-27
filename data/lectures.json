@@ -1,42 +1,16 @@
 [
-  {
-    "session": 1,
-    "date": "Fri, Sep 11",
-    "title": "Numerical Computing & Floating-Point Arithmetic",
-    "topic": "Foundations",
-    "status": "posted",
-    "notesUrl": "notes/lecture-01.html"
-  },
-  {
-    "session": 2,
-    "date": "Tue, Sep 15",
-    "title": "Floating-Point Error & Catastrophic Cancellation",
-    "topic": "Foundations",
-    "status": "posted",
-    "notesUrl": "notes/lecture-02.html"
-  },
-  {
-    "session": 3,
-    "date": "Thu, Sep 17",
-    "title": "Ill-Conditioned Problems & Cancellation in Linear Algebra",
-    "topic": "Foundations",
-    "status": "tba",
-    "notesUrl": null
-  },
-  {
-    "session": 4,
-    "date": "Tue, Sep 22",
-    "title": "Solving Pset 1 with AI Agents; Gaussian Elimination & LU Factorization",
-    "topic": "Linear Algebra",
-    "status": "upcoming",
-    "notesUrl": null
-  },
-  {
-    "session": 5,
-    "date": "Thu, Sep 24",
-    "title": "LU Factorization Algorithm; Gaussian Elimination with Pivoting; Operation Count",
-    "topic": "Linear Algebra",
-    "status": "tba",
-    "notesUrl": null
-  }
+  { "session": 1,  "date": "Fri, Sep 11", "title": "Numerical Computing &amp; Floating-Point Arithmetic", "topic": "Foundations", "status": "posted", "notesUrl": "notes/lecture-01.html" },
+  { "session": 2,  "date": "Tue, Sep 15", "title": "Floating-Point Error &amp; Catastrophic Cancellation", "topic": "Foundations", "status": "posted", "notesUrl": "notes/lecture-02.html" },
+  { "session": 3,  "date": "Thu, Sep 17", "title": "Ill-Conditioned Problems &amp; Cancellation in Linear Algebra", "topic": "Foundations", "status": "posted", "notesUrl": "notes/lecture-03.html" },
+  { "session": 4,  "date": "Tue, Sep 22", "title": "Solving Pset 1 with AI Agents; Gaussian Elimination &amp; LU Factorization", "topic": "Linear Algebra", "status": "posted", "notesUrl": "notes/lecture-04.html" },
+  { "session": 5,  "date": "Thu, Sep 24", "title": "LU Factorization Algorithm; Pivoting &amp; Operation Count", "topic": "Linear Algebra", "status": "posted", "notesUrl": "notes/lecture-05.html" },
+  { "session": 6,  "date": "Tue, Sep 29", "title": "Pivoting, Repeated Solves for the Heat Equation &amp; Introduction to Least Squares", "topic": "Linear Algebra", "status": "posted", "notesUrl": "notes/lecture-06.html" },
+  { "session": 7,  "date": "Thu, Oct 1",  "title": "Normal Equations, Uncertainty in Regression &amp; Basis Functions", "topic": "Least Squares", "status": "posted", "notesUrl": "notes/lecture-07.html" },
+  { "session": 8,  "date": "Tue, Oct 6",  "title": "Solving Least Squares with QR: Householder Reflections", "topic": "Least Squares", "status": "posted", "notesUrl": "notes/lecture-08.html" },
+  { "session": 9,  "date": "Thu, Oct 8",  "title": "Finding Cycles in Solar Activity with Least Squares", "topic": "Least Squares", "status": "posted", "notesUrl": "notes/lecture-09.html" },
+  { "session": 10, "date": "Tue, Oct 13", "title": "QR in Practice: Householder, Givens &amp; Why Normal Equations Fail", "topic": "Least Squares", "status": "posted", "notesUrl": "notes/lecture-10.html" },
+  { "session": 11, "date": "Thu, Oct 15", "title": "Interpolation, Basis Choice &amp; Numerical Stability", "topic": "Approximation", "status": "posted", "notesUrl": "notes/lecture-11.html" },
+  { "session": "—", "date": "Tue, Oct 20", "title": "No class (canceled)", "topic": "—", "status": "canceled", "notesUrl": null },
+  { "session": 12, "date": "Thu, Oct 22", "title": "B-Splines: Compactly Supported Basis Functions", "topic": "Approximation", "status": "posted", "notesUrl": "notes/lecture-12.html" },
+  { "session": 13, "date": "Tue, Oct 27", "title": "Nonlinear Equations: Root Finding in One and Many Dimensions", "topic": "Nonlinear Equations", "status": "posted", "notesUrl": "notes/lecture-13.html" }
 ]

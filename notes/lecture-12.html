@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 12: B-Splines: Compactly Supported Basis Functions — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 12 — B-Splines: Compactly Supported Basis Functions</h1>
+    <p class="meta">Thursday, Oct 22 · Oct 20 class canceled · Approximation</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Define B-splines by the Cox–de Boor recursion and state their key properties.</li>
+      <li>Represent a continuous function as a discrete sum of compactly supported basis functions.</li>
+      <li>Explain why a B-spline design matrix is sparse and well conditioned, in contrast with monomials.</li>
+      <li>Fit data with B-splines by least squares.</li>
+    </ul>
+
+    <h2>1. The idea: local basis functions</h2>
+    <p>On Oct 15 we saw that global polynomials couple every coefficient to the entire interval: changing one coefficient changes the function everywhere, and high powers become nearly indistinguishable. A <strong>spline</strong> is a piecewise polynomial joined smoothly at breakpoints called <strong>knots</strong>. B-splines are a basis for splines in which every basis function is nonzero on only a few neighboring knot intervals. That one property, <strong>compact support</strong>, is what makes them so useful in scientific computing.</p>
+    $$f(x)\approx s(x)=\sum_{i=1}^{n}c_i\,B_{i,k}(x).$$
+
+    <h2>2. Definition: the Cox–de Boor recursion</h2>
+    <p>Given a nondecreasing knot sequence $t_1\le t_2\le\dots$, define degree-0 B-splines as indicator functions and build higher degrees recursively:</p>
+    $$B_{i,0}(x)=\begin{cases}1,&t_i\le x&lt;t_{i+1},\\0,&\text{otherwise},\end{cases}\qquad B_{i,k}(x)=\frac{x-t_i}{t_{i+k}-t_i}B_{i,k-1}(x)+\frac{t_{i+k+1}-x}{t_{i+k+1}-t_{i+1}}B_{i+1,k-1}(x).$$
+    <p>Degree 0 gives boxes, degree 1 gives hats (the familiar piecewise-linear "tent" functions), and degree 3 gives the smooth bell-shaped cubic B-splines below.</p>
+    <figure>
+      <img src="../assets/img/bspline-basis.png" alt="Nine cubic B-spline basis functions on the interval zero to one with seven equally spaced knots; each is a smooth bump supported on at most four knot intervals, and their sum is identically one.">
+      <figcaption>The nine cubic B-splines for six uniform knot intervals on $[0,1]$ (endpoint knots repeated, "clamped"). Gray lines mark the knots. The dotted line is their sum, identically 1.</figcaption>
+    </figure>
+
+    <h2>3. Properties that matter numerically</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Property</th><th>Statement</th><th>Consequence</th></tr>
+      <tr><td>Compact support</td><td>$B_{i,k}$ is nonzero only on $[t_i,t_{i+k+1})$, i.e. $k+1$ knot intervals</td><td>Each coefficient affects the function locally; the design matrix is banded.</td></tr>
+      <tr><td>Nonnegativity</td><td>$B_{i,k}(x)\ge0$</td><td>No cancellation between basis functions.</td></tr>
+      <tr><td>Partition of unity</td><td>$\sum_i B_{i,k}(x)=1$ on the interior</td><td>Coefficients behave like local values of the function; constants are reproduced exactly.</td></tr>
+      <tr><td>Smoothness</td><td>Degree-$k$ B-splines are $C^{k-1}$ at simple knots</td><td>Cubic splines have continuous first and second derivatives.</td></tr>
+      <tr><td>At most $k+1$ nonzero</td><td>At any $x$, only $k+1$ basis functions are nonzero</td><td>Evaluating $s(x)$ costs $O(k^2)$, independent of $n$.</td></tr>
+    </table></div>
+
+    <h2>4. Least-squares fitting with B-splines</h2>
+    <p>The framework is unchanged from Weeks 4–6: $A_{ij}=B_j(x_i)$, minimize $\|A\mathbf c-\mathbf y\|_2$. What changes is the structure of $A$. Each row has at most $k+1$ nonzeros, so $A$ is sparse and $A^TA$ is banded with bandwidth $k$ (seven diagonals for cubics). The basis functions overlap only with their neighbors, so the columns are far from linearly dependent.</p>
+    <div class="example-box">
+      <span class="label">Worked example: the Runge function, 41 samples, 11 coefficients</span>
+      <p>Fit $f(x)=1/(1+25x^2)$ sampled at 41 equispaced points on $[-1,1]$, using the same number of unknowns two ways:</p>
+      <div class="table-scroll"><table>
+        <tr><th>Basis (11 coefficients)</th><th>$\kappa_2(A)$</th><th>Max error on $[-1,1]$</th></tr>
+        <tr><td>Monomials, degree 10</td><td>$2.9\times10^3$</td><td>0.103</td></tr>
+        <tr><td>Cubic B-splines, 8 uniform intervals</td><td>4.7</td><td>0.039</td></tr>
+      </table></div>
+      <p>The B-spline fit is both better conditioned (by nearly three orders of magnitude) and more accurate, and it has no endpoint oscillations.</p>
+    </div>
+    <figure>
+      <img src="../assets/img/bspline-vs-poly.png" alt="Least-squares fits to 41 samples of the Runge function: the cubic B-spline fit nearly coincides with the function, while the degree-10 polynomial fit shows wiggles and misses the peak.">
+      <figcaption>Least-squares fits with the same number of coefficients: cubic B-splines (teal, dashed) vs a degree-10 polynomial (rust).</figcaption>
+    </figure>
+<pre><code>import numpy as np
+from scipy.interpolate import BSpline
+
+x = np.linspace(-1, 1, 41); y = 1/(1 + 25*x**2)
+k = 3
+t = np.r_[[-1]*k, np.linspace(-1, 1, 9), [1]*k]   # clamped knots, 8 intervals
+A = BSpline.design_matrix(x, t, k)               # sparse: <= k+1 nonzeros per row
+c, *_ = np.linalg.lstsq(A.toarray(), y, rcond=None)
+s = BSpline(t, c, k)                             # evaluate s(x) anywhere
+print(np.linalg.cond(A.toarray()))               # about 4.7</code></pre>
+
+    <h2>5. Why this matters beyond curve fitting</h2>
+    <p>Representing a continuous function as a discrete sum of compactly supported basis functions is the core idea of the <strong>finite element method</strong>: hat functions (degree-1 B-splines) and their higher-order relatives turn a differential equation into a sparse linear system, just as finite differences did on Sept 29. It also underlies computer-aided design (NURBS), smoothing splines in statistics, and the spline layers used in some neural-network architectures (for example Kolmogorov–Arnold networks).</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> splines move the modeling choice from the polynomial degree to the knots. Too few knots underfits; too many knots, with $m$ close to $n$, brings back interpolation and its sensitivity to noise. Knot placement and smoothing penalties are the levers.
+    </div>
+
+    <h2>AI tool connection</h2>
+    <p>Have an AI tool refit the Oct 8 sunspot series with cubic B-splines instead of sines and cosines. Before running it, predict: will the splines follow cycles that vary in length better than a fixed set of harmonics? What do you lose (a direct reading of periods)? Compare RMS error on the 69 real rows, not the interpolated ones.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>B-splines are piecewise-polynomial basis functions with compact support, built by the Cox–de Boor recursion.</li>
+      <li>Compact support gives sparse, banded, well-conditioned design matrices.</li>
+      <li>Nonnegativity and partition of unity make coefficients behave like local function values.</li>
+      <li>The same idea drives finite elements: local basis functions turn continuous problems into sparse linear algebra.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Section 7.4 (piecewise polynomial interpolation, cubic splines, B-splines). C. de Boor, <em>A Practical Guide to Splines</em>. SciPy documentation for <code>scipy.interpolate.BSpline</code> and <code>make_lsq_spline</code>.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-11.html">← Previous lecture</a>
+    <a href="lecture-13.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

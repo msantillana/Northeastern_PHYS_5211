@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 13: Nonlinear Equations: Root Finding in One and Many Dimensions — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 13 — Nonlinear Equations: Root Finding in One and Many Dimensions</h1>
+    <p class="meta">Tuesday, Oct 27 · Nonlinear Equations</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Formulate a nonlinear problem as $f(x)=0$ and explain what makes it harder than $Ax=b$.</li>
+      <li>Compare bisection, Newton's method, and the secant method by robustness and convergence rate.</li>
+      <li>Extend Newton's method to systems using the Jacobian, so that every step is a linear solve.</li>
+      <li>Recognize the main challenges in multiple dimensions.</li>
+    </ul>
+
+    <h2>1. From linear to nonlinear</h2>
+    <p>The course arc announced on Sept 17 was $Ax=b\ \to\ f(x)=b\ \to\ f(x)-b=0$. For a linear system, Gaussian elimination finishes in a fixed number of steps and the solution is unique when $A$ is invertible. A nonlinear equation can have no solution, one, or many, and we generally cannot solve it in finitely many steps. Instead we <strong>iterate</strong>, producing $x_0,x_1,x_2,\dots$ that we hope converge to a root $x^*$.</p>
+    <p>The convergence rate describes how fast the error $e_k=x_k-x^*$ shrinks: $|e_{k+1}|\approx C|e_k|^r$. Linear convergence ($r=1$, $C&lt;1$) gains a fixed number of digits per step; quadratic convergence ($r=2$) roughly doubles the number of correct digits each step.</p>
+
+    <h2>2. Conditioning of a root</h2>
+    <p>If we can only evaluate $f$ to within $\delta$, the root is only determined to within about $\delta/|f'(x^*)|$. The absolute condition number of root finding is $1/|f'(x^*)|$. Flat crossings and multiple roots ($f'(x^*)=0$) are ill conditioned: the same Week 2 theme, now for nonlinear problems.</p>
+
+    <h2>3. Three one-dimensional methods</h2>
+    <h3>Bisection</h3>
+    <p>If $f$ is continuous and $f(a)$, $f(b)$ have opposite signs, a root lies in $[a,b]$. Evaluate the midpoint and keep the half that still brackets a sign change. Each step halves the interval, so reaching tolerance $\tau$ takes about $\log_2\bigl((b-a)/\tau\bigr)$ steps. Bisection is guaranteed to converge but only linearly, with $C=1/2$: about 52 steps to full double precision on an interval of length 1.</p>
+    <h3>Newton's method</h3>
+    <p>Replace $f$ by its tangent line at $x_k$ and solve the linear model:</p>
+    $$x_{k+1}=x_k-\frac{f(x_k)}{f'(x_k)} .$$
+    <p>Near a simple root, convergence is quadratic. But it needs the derivative, and it can diverge or cycle from a poor starting guess or near $f'(x_k)=0$.</p>
+    <h3>Secant method</h3>
+    <p>Replace $f'(x_k)$ by the slope through the last two iterates. No derivative is needed, and the order of convergence is the golden ratio, $r=(1+\sqrt5)/2\approx1.618$.</p>
+    <div class="example-box">
+      <span class="label">Worked example: $f(x)=x^2-2$, root $\sqrt2$</span>
+      <p>Newton from $x_0=1$: $\ 1\ \to\ 1.5\ \to\ 1.41\overline{6}\ \to\ 1.4142157\ \to\ 1.41421356237469\ \to\ 1.41421356237310$. The errors are $4\times10^{-1},\ 9\times10^{-2},\ 2\times10^{-3},\ 2\times10^{-6},\ 2\times10^{-12}$, then machine precision: the number of correct digits roughly doubles each step.</p>
+    </div>
+    <figure>
+      <img src="../assets/img/rootfinding-convergence.png" alt="Semilog plot of error versus iteration for f of x equals x squared minus 2: Newton reaches machine precision in 5 steps, secant in about 7, and bisection decreases slowly, reaching about 10 to the minus 9 after 30 steps.">
+      <figcaption>Error versus iteration for $x^2-2=0$. Bisection on $[1,2]$ (linear), secant from $x_0=1,x_1=2$, Newton from $x_0=1$ (quadratic).</figcaption>
+    </figure>
+    <div class="table-scroll"><table>
+      <tr><th>Method</th><th>Needs</th><th>Rate</th><th>Robustness</th></tr>
+      <tr><td>Bisection</td><td>A bracketing interval, $f$ only</td><td>Linear, $C=\tfrac12$</td><td>Guaranteed</td></tr>
+      <tr><td>Newton</td><td>$f$ and $f'$, good starting point</td><td>Quadratic</td><td>Local only</td></tr>
+      <tr><td>Secant</td><td>$f$, two starting points</td><td>$\approx1.618$</td><td>Local only</td></tr>
+    </table></div>
+    <p>Practical solvers such as Brent's method (<code>scipy.optimize.brentq</code>) combine a bracket for safety with fast interpolation steps.</p>
+
+    <h2>4. Root finding in multiple dimensions</h2>
+    <p>For $F:\mathbb R^n\to\mathbb R^n$, linearize with the Jacobian $J_{ij}=\partial F_i/\partial x_j$:</p>
+    $$F(\mathbf x_k+\mathbf s)\approx F(\mathbf x_k)+J(\mathbf x_k)\,\mathbf s=0\quad\Longrightarrow\quad J(\mathbf x_k)\,\mathbf s_k=-F(\mathbf x_k),\qquad \mathbf x_{k+1}=\mathbf x_k+\mathbf s_k .$$
+    <p>Every Newton step is a linear system, so everything from Weeks 3–6 (LU, pivoting, conditioning, sparsity) is now an inner loop. Never form $J^{-1}$; solve with it.</p>
+    <div class="example-box">
+      <span class="label">Worked example: a circle meets a hyperbola</span>
+      <p>Solve $x^2+y^2=4$, $xy=1$, i.e. $F(x,y)=\begin{pmatrix}x^2+y^2-4\\xy-1\end{pmatrix}$, $J=\begin{pmatrix}2x&2y\\y&x\end{pmatrix}$. There are four roots; the one in the first quadrant with $x&gt;y$ is $\bigl(\sqrt{2+\sqrt3},\sqrt{2-\sqrt3}\bigr)\approx(1.931852,\,0.517638)$. From $(1,0)$, Newton gives</p>
+      $$(1,0)\to(2.5,\,1.0)\to(2.0119,\,0.5952)\to(1.93424,\,0.52002)\to(1.931854,\,0.517640)\to(1.931852,\,0.517638).$$
+      <p>From $(2,0.5)$ the residual $\|F\|$ falls $0.25\to4.9\times10^{-3}\to3.4\times10^{-6}\to2.5\times10^{-12}\to4\times10^{-16}$: quadratic convergence again.</p>
+    </div>
+    <figure>
+      <img src="../assets/img/newton-2d.png" alt="The circle x squared plus y squared equals 4 and the hyperbola x y equals 1 intersect at four points; a dashed Newton path starting at (1, 0) jumps out to (2.5, 1) and then converges to the intersection near (1.93, 0.52).">
+      <figcaption>The four roots (gold) and the Newton path from $(1,0)$. Which root Newton finds depends on where it starts.</figcaption>
+    </figure>
+
+    <h2>5. Challenges in multiple dimensions</h2>
+    <ul>
+      <li><strong>No bracketing.</strong> There is no multidimensional analogue of a sign change, so there is no bisection-style guarantee.</li>
+      <li><strong>Starting guesses and basins of attraction.</strong> With several roots, the root found depends on $\mathbf x_0$, and the basins can have fractal boundaries.</li>
+      <li><strong>Cost of the Jacobian.</strong> $n^2$ partial derivatives per step, plus an $O(n^3)$ dense solve. Finite-difference Jacobians cost $n$ extra evaluations of $F$ and introduce truncation and cancellation error (the step-size trade-off from Week 2); automatic differentiation gives exact derivatives.</li>
+      <li><strong>Singular or ill-conditioned Jacobians.</strong> Near a singular $J$ the Newton step is huge or meaningless; the conditioning of $J(\mathbf x^*)$ governs how well the root is determined.</li>
+      <li><strong>Globalization.</strong> Damped Newton (line search) or trust regions accept a step only if $\|F\|$ decreases. Quasi-Newton methods (Broyden) update an approximate Jacobian cheaply instead of recomputing it.</li>
+      <li><strong>Stopping criteria.</strong> A small $\|F(\mathbf x_k)\|$ and a small step $\|\mathbf s_k\|$ are different tests; for an ill-conditioned problem one can be small while the other is not.</li>
+    </ul>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> solving $F(\mathbf x)=0$ and minimizing $\tfrac12\|F(\mathbf x)\|^2$ are related but not identical. The second can stall at a local minimum where $F\neq0$. This connection leads to nonlinear least squares and optimization, where gradients, and therefore automatic differentiation, become central.
+    </div>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool for a Newton solver for the circle–hyperbola system. Before running it, predict which root it finds from $(1,0)$, $(-1,0.2)$, and $(0,0)$ (what is $J(0,0)$?). Then check whether the code solves with the Jacobian or inverts it, what stopping test it uses, and what it does when $J$ is singular. Plot the basins of attraction on a grid of starting points.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Nonlinear equations are solved by iteration; convergence rate and robustness trade off.</li>
+      <li>Bisection is safe and slow; Newton is fast and local; secant avoids derivatives at order $\approx1.618$.</li>
+      <li>Multidimensional Newton turns each step into a linear solve with the Jacobian.</li>
+      <li>In $n$ dimensions, the hard parts are starting guesses, Jacobian cost and conditioning, and globalization.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Chapter 5 (nonlinear equations: conditioning, bisection, fixed-point iteration, Newton, secant, Brent; systems: Newton, Broyden, damped Newton). SciPy: <code>scipy.optimize.brentq</code>, <code>root</code>, <code>fsolve</code>.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-12.html">← Previous lecture</a>
+    <span class="notes-link disabled">Next lecture — notes coming soon</span>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

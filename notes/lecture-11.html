@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 11: Interpolation, Basis Choice & Numerical Stability — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 11 — Interpolation, Basis Choice &amp; Numerical Stability</h1>
+    <p class="meta">Thursday, Oct 15 · Approximation</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>See interpolation as the square case ($m=n$) of the linear-algebra framework used for least squares.</li>
+      <li>Connect the continuous and discrete versions of the problem through the Gram matrix, and recognize the Hilbert matrix.</li>
+      <li>Explain why high-degree monomial bases are ill conditioned and why equispaced high-degree interpolation oscillates.</li>
+      <li>Name the remedies: better bases, better nodes, and local (piecewise) representations.</li>
+    </ul>
+
+    <h2>1. Interpolation is a linear system</h2>
+    <p>Given data $(t_i,y_i)$, $i=1,\dots,n$, and basis functions $\phi_1,\dots,\phi_n$, interpolation asks for coefficients with $p(t_i)=y_i$ exactly:</p>
+    $$p(t)=\sum_{j=1}^n x_j\phi_j(t),\qquad A_{ij}=\phi_j(t_i),\qquad A\mathbf x=\mathbf y,\ \ A\in\mathbb R^{n\times n}.$$
+    <p>This is the same design matrix as in least squares, now square. For monomials $\phi_j=t^{j-1}$ it is the <strong>Vandermonde matrix</strong>. Distinct nodes make it invertible, so a unique interpolating polynomial of degree $n-1$ always exists. Mathematically the problem is solved. Numerically, the choice of basis decides whether we can actually compute it.</p>
+
+    <h2>2. From functional analysis: the Hilbert matrix</h2>
+    <p>Approximating a function $f$ on $[0,1]$ in the continuous least-squares sense replaces sums over data by integrals. The normal equations become $G\mathbf x=\mathbf g$ with the <strong>Gram matrix</strong> of inner products,</p>
+    $$G_{jk}=\langle\phi_j,\phi_k\rangle=\int_0^1\phi_j(t)\,\phi_k(t)\,dt,\qquad g_j=\langle\phi_j,f\rangle .$$
+    <p>For monomials, $G_{jk}=\int_0^1 t^{j+k-2}\,dt=\dfrac{1}{j+k-1}$: this is the <strong>Hilbert matrix</strong> $H_n$. Each entry is a perfectly harmless number, the matrix is symmetric positive definite and invertible for every $n$, and yet:</p>
+    <div class="table-scroll"><table>
+      <tr><th>$n$</th><td>4</td><td>6</td><td>8</td><td>10</td><td>12</td></tr>
+      <tr><th>$\kappa_2(H_n)$</th><td>$1.6\times10^4$</td><td>$1.5\times10^7$</td><td>$1.5\times10^{10}$</td><td>$1.6\times10^{13}$</td><td>$\sim10^{16}$</td></tr>
+    </table></div>
+    <p>The condition number grows by a factor of roughly 30 with each additional basis function. By $n=12$ it reaches $1/\varepsilon_{\text{mach}}$, and the computed coefficients carry essentially no correct digits. The reason is geometric: on $[0,1]$, high powers $t^{10}$, $t^{11}$, $t^{12}$ look almost identical, so the columns are nearly linearly dependent. This is the Sept 17 lesson (nearly parallel lines) in function space.</p>
+    <figure>
+      <img src="../assets/img/interp-conditioning.png" alt="Log-scale plot of condition number versus basis size: the Hilbert matrix grows fastest and reaches one over machine epsilon at n equals 12, the equispaced monomial Vandermonde matrix grows more slowly but still exponentially, and the Chebyshev basis at Chebyshev nodes stays at about 1.4.">
+      <figcaption>Condition numbers versus basis size. Monomials are ill conditioned in both the continuous (Hilbert) and the discrete (Vandermonde) setting. A Chebyshev basis evaluated at Chebyshev nodes stays at $\kappa_2=\sqrt2\approx1.41$ for every $n$.</figcaption>
+    </figure>
+
+    <h2>3. Disastrous oscillations: the Runge phenomenon</h2>
+    <p>Even with exact arithmetic, a high-degree polynomial through equispaced points can be a poor approximation between the nodes. The classic example is $f(x)=1/(1+25x^2)$ on $[-1,1]$:</p>
+    <figure>
+      <img src="../assets/img/runge.png" alt="The Runge function and two degree-10 interpolants. The equispaced interpolant oscillates wildly near the endpoints, reaching nearly 2, while the Chebyshev-node interpolant stays close to the function.">
+      <figcaption>Degree-10 interpolation of the Runge function. Equispaced nodes (rust) oscillate near the endpoints; Chebyshev nodes $x_k=\cos\frac{(2k+1)\pi}{2n}$ (teal), clustered near the ends, do not.</figcaption>
+    </figure>
+    <div class="table-scroll"><table>
+      <tr><th>Degree</th><th>Max error, equispaced nodes</th><th>Max error, Chebyshev nodes</th></tr>
+      <tr><td>4</td><td>0.44</td><td>0.40</td></tr>
+      <tr><td>10</td><td>1.92</td><td>0.11</td></tr>
+      <tr><td>20</td><td>59.8</td><td>0.015</td></tr>
+    </table></div>
+    <p>Adding more equispaced points makes the error <em>grow</em> without bound. Two separate issues are at work, and it is worth keeping them apart:</p>
+    <ul>
+      <li><strong>Conditioning of the coefficient problem</strong> (Section 2) depends on the basis. A monomial basis is a poor coordinate system; Chebyshev or Legendre polynomials span the same space with nearly orthogonal columns.</li>
+      <li><strong>Quality of the interpolant</strong> depends on the nodes. Equispaced nodes produce the Runge oscillations whichever basis is used to compute the polynomial, because the polynomial itself is the same.</li>
+    </ul>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> passing exactly through the data is not the same as approximating the function well. An interpolant with zero residual at the nodes can be wildly wrong between them. This is the continuous analogue of overfitting.
+    </div>
+
+    <h2>4. Remedies</h2>
+    <ul>
+      <li><strong>Better basis:</strong> orthogonal polynomials (Chebyshev, Legendre) make the Gram matrix diagonal or nearly so, the function-space version of choosing sines and cosines on a uniform grid (Oct 1, Oct 8).</li>
+      <li><strong>Better nodes:</strong> Chebyshev points cluster near the endpoints and tame the oscillations.</li>
+      <li><strong>Lower degree, more data:</strong> least squares ($m&gt;n$) instead of interpolation ($m=n$).</li>
+      <li><strong>Local basis functions:</strong> piecewise polynomials with compact support, so each coefficient only affects a small interval. This leads to splines, the topic of Oct 22.</li>
+    </ul>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool to interpolate the Runge function with <code>np.polyfit</code> at degree 20, then ask it whether the result is trustworthy. Check for yourself: does <code>polyfit</code> warn about conditioning? What is <code>np.linalg.cond(np.vander(x))</code>? Plot between the nodes, not only at them. Then predict what happens with Chebyshev nodes before running it.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Interpolation is the square case of the design-matrix framework; existence and uniqueness are easy, stability is not.</li>
+      <li>The monomial Gram matrix on $[0,1]$ is the Hilbert matrix, a textbook ill-conditioned matrix.</li>
+      <li>Basis choice controls the conditioning; node choice controls the oscillations.</li>
+      <li>Orthogonal and local bases are the standard fixes.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Chapter 7 (interpolation: monomial, Lagrange, Newton, orthogonal polynomials, Chebyshev points, piecewise interpolation). L. N. Trefethen, <em>Approximation Theory and Approximation Practice</em>, Chapters 11–13.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-10.html">← Previous lecture</a>
+    <a href="lecture-12.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

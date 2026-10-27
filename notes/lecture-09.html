@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 9: Finding Cycles in Solar Activity with Least Squares — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 9 — Finding Cycles in Solar Activity with Least Squares</h1>
+    <p class="meta">Thursday, Oct 8 · Least Squares</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Turn a time series into an overdetermined linear system using a Fourier basis.</li>
+      <li>Make the basis sensible: rescale time, add a constant, use both sines and cosines, keep $n&lt;m$.</li>
+      <li>Identify the resolution limit set by the number of data points.</li>
+      <li>Judge honestly what interpolation can and cannot add, and scan for an unknown period.</li>
+    </ul>
+
+    <h2>1. The problem</h2>
+    <p>Sunspot number, the standard measure of solar activity, rises and falls on a roughly 11-year cycle and is modulated on longer time scales (the Maunder Minimum, about 1645–1715, had almost no spots). Our dataset has $m=69$ rows from 1610 to 2024.8. In class we used Claude to formulate the problem, including the choice of sines and cosines as basis functions.</p>
+    <figure>
+      <img src="../assets/img/solar-fig1-data.png" alt="Sunspot number from 1610 to 2024: 69 data points with a smooth interpolating curve showing roughly 11-year cycles and a quiet period from about 1645 to 1715.">
+      <figcaption>The 69 data rows (orange) and a monotone cubic (PCHIP) interpolation through them (blue).</figcaption>
+    </figure>
+    <div class="warning-banner">
+      <strong>Data caveat:</strong> these values were written from memory of published cycle maxima and minima, not downloaded from an archive. They are good enough to teach the method, not to draw scientific conclusions. For real work, use the official SILSO series from the Royal Observatory of Belgium.
+    </div>
+
+    <h2>2. From data to $A\mathbf c\approx\mathbf y$</h2>
+    $$y(t)\approx c_0+\sum_{j=1}^{N}\bigl(a_j\sin jt'+b_j\cos jt'\bigr),\qquad t'=\frac{2\pi(t-t_0)}{L},\quad t_0=1610,\ L=414.8\text{ yr}.$$
+    <p>The unknowns enter linearly, so this is linear least squares even though the model is a sum of sines. (Treating the frequencies as unknowns too would make it nonlinear.) Each row of $A$ is a data time; each column is one basis function evaluated at all times, giving $n=2N+1$ columns.</p>
+
+    <h3>Four fixes that make the model sensible</h3>
+    <ul>
+      <li><strong>Rescale time.</strong> On raw calendar years, the period $2\pi/j$ is meaningless. With $t'$, basis function $j$ completes exactly $j$ cycles over the record, so its period is $L/j$.</li>
+      <li><strong>Add a constant column.</strong> Sunspot numbers average about 60, and every sine is zero at $t'=0$.</li>
+      <li><strong>Add cosines.</strong> A sine and cosine of the same frequency together represent any phase.</li>
+      <li><strong>Keep $n&lt;m$.</strong> With $m=69$ we need $2N+1&lt;69$, so $N\le34$.</li>
+    </ul>
+    <div class="example-box">
+      <span class="label">A resolution limit</span>
+      <p>To resolve an 11-year cycle we need $j\approx L/11\approx38$, hence $n=77$ unknowns, more than the 69 rows available. With these data, integer-frequency terms can never reach the 11-year band.</p>
+    </div>
+
+    <h2>3. Fit 1: the 69 raw rows, $N=10$</h2>
+    <p>$A\in\mathbb R^{69\times21}$ is well conditioned ($\kappa(A)=1.86$). The normal equations and an SVD-based solver agree to $2.5\times10^{-14}$, and the orthogonality check gives $\max|A^T\mathbf r|=2.8\times10^{-12}$. But $\|\mathbf r\|=606.6$ against $\|\mathbf y\|=879.4$, and $R^2=0.19$: the shortest period available is 41.5 years, so the fit sees only the slow envelope.</p>
+    <figure>
+      <img src="../assets/img/solar-fig2-n10-fit.png" alt="The 21-term Fourier fit follows only a slow trend through the sunspot data and misses the 11-year oscillations.">
+      <figcaption>The $N=10$ fit through the 69 rows follows only the slow trend.</figcaption>
+    </figure>
+
+    <h2>4. Fit 2: interpolate, then refit</h2>
+    <p>Interpolating the 69 rows onto a yearly grid ($m=415$) lets $N$ go up to 40 ($n=81$, periods down to 10.4 years). On an evenly spaced grid the columns are nearly orthogonal and $\kappa(A)=1.41$ for every $N$.</p>
+    <figure>
+      <img src="../assets/img/solar-fig3-n40-fit.png" alt="The 81-term reconstruction follows the 11-year cycles of the interpolated series but undershoots the tallest peaks and dips below zero.">
+      <figcaption>Target series with the 21-term and 81-term reconstructions. The 81-term fit follows the cycles but undershoots tall peaks and dips below zero.</figcaption>
+    </figure>
+    <div class="table-scroll"><table>
+      <tr><th>Fit</th><th>$m$</th><th>$n$</th><th>$\|\mathbf r\|$</th><th>RMS on fitted points</th><th>RMS on the 69 real rows</th></tr>
+      <tr><td>raw rows, $N=10$</td><td>69</td><td>21</td><td>606.6</td><td>73.0</td><td>73.0</td></tr>
+      <tr><td>interpolated, $N=10$</td><td>415</td><td>21</td><td>981.2</td><td>48.2</td><td>73.3</td></tr>
+      <tr><td>interpolated, $N=40$</td><td>415</td><td>81</td><td>474.4</td><td>23.3</td><td>35.8</td></tr>
+    </table></div>
+    <p>The last column is the fair comparison, because the interpolated series is smoother than the real data.</p>
+    <figure>
+      <img src="../assets/img/solar-fig4-amplitudes.png" alt="Bar chart of amplitude versus frequency index j: large amplitudes at low j and a second cluster at j equals 34 to 39, corresponding to periods of about 11 years.">
+      <figcaption>Amplitude $\sqrt{a_j^2+b_j^2}$ of each frequency for $N=40$. The 11-year cycle is spread across $j=34$–$39$ (10.6–12.2 years) because its length varies from cycle to cycle; the largest is $j=38$ (10.9 years).</figcaption>
+    </figure>
+
+    <h2>5. What did interpolation actually fix?</h2>
+    <div class="warning-banner">
+      <strong>The honest answer:</strong> interpolation adds no new information; it draws curves through the same 69 numbers. <em>Improved:</em> the system is no longer underdetermined, so high-$j$ terms can be included and the error on the real rows roughly halves. <em>Misleading:</em> $R^2$ rises from 0.19 to 0.86, but for a smoother target, not because the model explains the Sun better. <em>Not fixed:</em> most rows are cycle turning points, so their spacing already encodes the cycle length; finding about 11 years is partly circular.
+    </div>
+    <p>A fixed set of harmonics also cannot follow cycles that vary in length and height, so peaks are underestimated and nothing keeps the fit nonnegative (it dips to about $-26$).</p>
+
+    <h2>6. Free frequencies: the periodogram idea</h2>
+    <p>Instead of fixing $\omega_j=j$, scan trial periods $P$. At each $P$, fit the three-column model $[1,\ \sin(2\pi t/P),\ \cos(2\pi t/P)]$ and record the residual sum of squares. The minimum identifies the best single sinusoid; this is the idea behind the Lomb–Scargle periodogram, which also works for unevenly spaced data. Here the best period is 11.0 years (10.9 on the raw rows).</p>
+    <figure>
+      <img src="../assets/img/solar-fig5-periodogram.png" alt="Residual sum of squares versus trial period from 5 to 60 years, with a sharp minimum at 11.0 years.">
+      <figcaption>Residual sum of squares of a one-frequency fit as a function of trial period.</figcaption>
+    </figure>
+
+    <h2>7. Code</h2>
+<pre><code>import numpy as np
+from scipy.interpolate import PchipInterpolator
+
+t0, L = t.min(), t.max() - t.min()
+def design(times, N):
+    tp = 2*np.pi*(times - t0)/L              # basis j has exactly j cycles over the record
+    cols = [np.ones_like(times)]
+    for j in range(1, N + 1):
+        cols += [np.sin(j*tp), np.cos(j*tp)]
+    return np.column_stack(cols)             # m x (2N+1)
+
+A = design(t, 10)
+c, *_ = np.linalg.lstsq(A, y, rcond=None)    # SVD-based; never form (A^T A)^{-1}
+r = y - A @ c
+print(np.linalg.norm(r), np.max(np.abs(A.T @ r)))   # 606.55, ~1e-12
+
+tg = np.arange(1610, 2025, 1.0)
+yg = PchipInterpolator(t, y)(tg)
+cg, *_ = np.linalg.lstsq(design(tg, 40), yg, rcond=None)</code></pre>
+
+    <h2>Exercises</h2>
+    <ul>
+      <li>Show that the least-squares residual is orthogonal to the constant column, so the residuals sum to zero.</li>
+      <li>Why is $\kappa(A^TA)=\kappa(A)^2$? (Hint: use the SVD.)</li>
+      <li>On an evenly spaced grid covering exactly one period, show $\sum_i\sin(jt_i')\sin(kt_i')=0$ for $j\neq k$. What does this say about $A^TA$?</li>
+      <li>Replace PCHIP with linear interpolation. How do the residuals change?</li>
+      <li>Download the SILSO yearly series and repeat the fit with $N=40$. Is there still a cluster near $j=38$?</li>
+    </ul>
+    <p><a href="../handouts/2026-10-08-solar-cycles-least-squares.pdf">Handout: Finding cycles in solar activity with least squares (PDF)</a></p>
+
+    <h2>AI tool connection</h2>
+    <p>This session used Claude to formulate the problem. The productive part was not the code it wrote but the questions it forced: why the fit was poor, why more columns were not allowed, and whether interpolation was honest. When an assistant reports a high $R^2$, ask what target it was computed on.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Write the model as $A\mathbf c\approx\mathbf y$, where column $j$ is basis function $j$ at the data times; check $A^T\mathbf r\approx0$.</li>
+      <li>Rescale time, include a constant, and use both sines and cosines.</li>
+      <li>The highest resolvable frequency is limited by the data you have.</li>
+      <li>Interpolation fills in rows but cannot create information; judge fits on the real data.</li>
+      <li>For unknown frequencies, scan trial periods.</li>
+    </ul></div>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-08.html">← Previous lecture</a>
+    <a href="lecture-10.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

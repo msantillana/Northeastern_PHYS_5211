@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 10: QR Factorization in Practice: Householder, Givens & Why Normal Equations Fail — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 10 — QR Factorization in Practice: Householder, Givens &amp; Why Normal Equations Fail</h1>
+    <p class="meta">Tuesday, Oct 13 · Least Squares</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Carry out Householder QR on a $4\times3$ polynomial-fit matrix and connect it to Gram–Schmidt.</li>
+      <li>Explain when Givens rotations are preferable to Householder reflections.</li>
+      <li>Use $\operatorname{cond}(A^TA)=\operatorname{cond}(A)^2$ to predict when the normal equations fail.</li>
+      <li>See how centering and scaling a basis, and handling rank deficiency, change the computation.</li>
+    </ul>
+
+    <h2>1. Three ways to solve $\min\|Ax-b\|_2$</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Method</th><th>What it does</th><th>MATLAB</th></tr>
+      <tr><td>Normal equations</td><td>Solve $A^TAx=A^Tb$ (Cholesky)</td><td><code>(A'*A)\(A'*b)</code></td></tr>
+      <tr><td>Householder QR</td><td>$A=QR$ with reflections, solve $Rx=Q^Tb$</td><td><code>A\b</code>, <code>qr(A)</code></td></tr>
+      <tr><td>Givens QR</td><td>$A=QR$ with plane rotations, solve $Rx=Q^Tb$</td><td>loop with <code>planerot</code></td></tr>
+    </table></div>
+    <p>On paper all three give the same answer. On a computer they do not, and understanding why is the point of this session.</p>
+
+    <h2>2. Householder QR step by step</h2>
+    <p>For $x=(1,1,1,1)^T$, $\|x\|_2=2$. With the safe sign $\alpha=-\operatorname{sign}(x_1)\|x\|_2=-2$, $v=(3,1,1,1)^T$ and $Hx=(-2,0,0,0)^T$. (The textbook choice $\alpha=+2$ gives $v=(-1,1,1,1)^T$ and $H=\tfrac12\begin{pmatrix}1&1&1&1\\1&1&-1&-1\\1&-1&1&-1\\1&-1&-1&1\end{pmatrix}$, fine here but prone to cancellation in general.) Note that $vv^T$ has rank 1 while $H$ has full rank: it is the identity minus a rank-one piece that flips one direction.</p>
+    <div class="example-box">
+      <span class="label">Worked example: quadratic-fit matrix (using $\alpha=+2$ as in the handout; the safe sign only flips the signs of rows of $R$)</span>
+      $$A=\begin{pmatrix}1&1&1\\1&2&4\\1&3&9\\1&4&16\end{pmatrix}\xrightarrow{H_1}\begin{pmatrix}2&5&15\\0&-2&-10\\0&-1&-5\\0&0&2\end{pmatrix}\xrightarrow{H_2,\,H_3}R=\begin{pmatrix}2&5&15\\0&\sqrt5&5\sqrt5\\0&0&2\end{pmatrix}.$$
+      <p>Three columns need three reflections (in general $\min(m-1,n)$). Each reflection touches only rows below the finished columns, so later steps never undo earlier work.</p>
+    </div>
+    <p><strong>Connection to Gram–Schmidt.</strong> Orthonormalizing the columns of $A$ one by one gives $q_1=\tfrac12(1,1,1,1)^T$, $q_2=\tfrac{1}{2\sqrt5}(-3,-1,1,3)^T$, $q_3=\tfrac12(1,-1,-1,1)^T$, and the coefficients used along the way are exactly the entries of $R$. So $A=QR$ is a record of Gram–Schmidt; Householder and Givens reach the same factorization (up to signs) by a more reliable route.</p>
+
+    <h3>Givens rotations</h3>
+    <p>A Givens rotation mixes just two rows to zero one entry, with $c=a/\sqrt{a^2+b^2}$, $s=b/\sqrt{a^2+b^2}$. The $4\times3$ matrix above has $3+2+1=6$ subdiagonal entries, so it needs six rotations. Givens shines when the matrix is mostly zeros: you rotate only where needed.</p>
+
+    <h2>3. The condition number</h2>
+    $$\operatorname{cond}(A)=\frac{\sigma_{\max}}{\sigma_{\min}},\qquad \frac{\|\delta x\|}{\|x\|}\lesssim\operatorname{cond}(A)\times(\text{relative input error}).$$
+    <p>Geometrically, $A$ maps a sphere to an ellipse, and the condition number measures how flat that ellipse is. In double precision ($\varepsilon_{\text{mach}}\approx2.2\times10^{-16}$) expect to lose about $\log_{10}\operatorname{cond}$ of the 16 available digits.</p>
+    <div class="warning-banner">
+      <strong>The most important fact this week:</strong> $\operatorname{cond}(A^TA)=\operatorname{cond}(A)^2$. Forming $A^TA$ squares the condition number, so the normal equations lose about twice as many digits as QR. By contrast $\operatorname{cond}(Q)=1$ and $\operatorname{cond}(R)=\operatorname{cond}(A)$.
+    </div>
+
+    <h2>4. Experiment 1: Cholesky on the normal equations vs QR</h2>
+    $$A=\begin{pmatrix}1&1\\\varepsilon&0\\0&\varepsilon\end{pmatrix},\quad b=\begin{pmatrix}-\varepsilon\\1+\varepsilon\\1-\varepsilon\end{pmatrix},\quad\varepsilon=10^{-k},\qquad x_{\text{exact}}=\begin{pmatrix}1\\-1\end{pmatrix}\ \text{for every }k.$$
+    <div class="table-scroll"><table>
+      <tr><th>$k$</th><th>$\operatorname{cond}(A)$</th><th>$\operatorname{cond}(A^TA)$</th><th>QR error</th><th>Normal-equations error</th></tr>
+      <tr><td>6</td><td>$1.4\times10^6$</td><td>$2\times10^{12}$</td><td>$3.7\times10^{-10}$</td><td>$1.3\times10^{-4}$</td></tr>
+      <tr><td>7</td><td>$1.4\times10^7$</td><td>$2\times10^{14}$</td><td>$1.6\times10^{-9}$</td><td>$1.7\times10^{-2}$</td></tr>
+      <tr><td>8</td><td>$1.4\times10^8$</td><td>$\infty$ (singular)</td><td>$1.8\times10^{-8}$</td><td>fails</td></tr>
+    </table></div>
+    <figure>
+      <img src="../assets/img/qr-condition-numbers.png" alt="Log-scale plot of condition numbers versus k: cond of R grows like 10 to the k, cond of A transpose A grows twice as fast and crosses one over machine epsilon at k equals 8, cond of Q stays at 1.">
+      <figcaption>$\operatorname{cond}(R)=\operatorname{cond}(A)$ grows like $10^k$; $\operatorname{cond}(A^TA)$ grows like $10^{2k}$ and crosses $1/\varepsilon_{\text{mach}}$ at $k=8$; $\operatorname{cond}(Q)=1$.</figcaption>
+    </figure>
+    <p><strong>Why the normal equations fail.</strong> $A^TA=\begin{pmatrix}1+\varepsilon^2&1\\1&1+\varepsilon^2\end{pmatrix}$ is invertible only because of the $\varepsilon^2$ on its diagonal. When $\varepsilon^2&lt;\varepsilon_{\text{mach}}$, the computer stores $1+\varepsilon^2$ as exactly 1. The information is destroyed while <em>forming</em> $A^TA$, before any solving starts. QR never forms $A^TA$.</p>
+
+    <h2>5. Experiment 2: rotations vs reflections</h2>
+    <p>For $\begin{pmatrix}1&1&1\\\varepsilon&0&0\\0&\varepsilon&0\\0&0&\varepsilon\end{pmatrix}x\cong\begin{pmatrix}1\\0\\0\\0\end{pmatrix}$, symmetry gives $x_1=x_2=x_3=1/(3+\varepsilon^2)$.</p>
+    <div class="table-scroll"><table>
+      <tr><th>$\varepsilon$</th><th>Normal equations</th><th>Givens</th><th>Householder</th></tr>
+      <tr><td>$10^{-1}$ to $10^{-6}$</td><td>$10^{-14}$ to $10^{-9}$</td><td>$\le3\times10^{-16}$</td><td>$\le7\times10^{-16}$</td></tr>
+      <tr><td>$10^{-7}$</td><td>$1.9\times10^{-2}$</td><td>$3\times10^{-16}$</td><td>$3\times10^{-16}$</td></tr>
+      <tr><td>$10^{-8}$ to $10^{-16}$</td><td>fails</td><td>$\le3\times10^{-16}$</td><td>$\le7\times10^{-16}$</td></tr>
+    </table></div>
+    <p>Two thresholds to remember: the normal equations break near $\varepsilon\approx\sqrt{\varepsilon_{\text{mach}}}\approx1.5\times10^{-8}$; Givens and Householder stay accurate to $\varepsilon\approx\varepsilon_{\text{mach}}$ and beyond, because the small entries live in their own positions and are rotated or reflected, never added to 1. The two QR methods tie in accuracy; Householder is cheaper for full matrices, Givens for sparse ones.</p>
+
+    <h2>6. Practical fits</h2>
+    <h3>Choosing a good basis costs nothing</h3>
+    <p>Fit lines to data at $t=1000,1050,\dots,1130$. In the plain basis $\{1,t\}$, $\operatorname{cond}(A)=27{,}259$ and $\operatorname{cond}(A^TA)\approx7.4\times10^8$. In the shifted basis $\{50,\ t-1065\}$, $\operatorname{cond}(A)=1.25$. The fitted lines and residuals are identical. $Q$ is the same in both bases; $R$ absorbs the change of basis, $R_{\text{shifted}}=R_{\text{plain}}T$. In the plain basis, $R$ must hold both the mean of $t$ (about 1072) and its spread (about 103), and that mismatch is what makes it badly conditioned.</p>
+    <h3>Rank deficiency</h3>
+    <p>For a $5\times4$ matrix whose consecutive columns differ by the same vector, the rank is 2 and the last two diagonal entries of $R$ are zero up to rounding. There are infinitely many zero-residual solutions.</p>
+    <div class="table-scroll"><table>
+      <tr><th>Method</th><th>Result</th></tr>
+      <tr><td><code>A\y</code> (QR with column pivoting)</td><td>$(2,0,0,2)^T$ plus a rank warning; residual $\approx10^{-15}$</td></tr>
+      <tr><td><code>pinv(A)*y</code> (SVD)</td><td>$(1,1,1,1)^T$, the shortest solution</td></tr>
+      <tr><td><code>inv(A'*A)*(A'*y)</code></td><td><code>NaN</code>/<code>Inf</code> and a singular-matrix warning</td></tr>
+    </table></div>
+
+    <h2>Minimal MATLAB</h2>
+<pre><code>[Q, R] = qr(A, 0);          % economy QR (Householder)
+x  = R \ (Q' * y);          % least-squares solution
+X  = R \ (Q' * [ya yb]);    % several right-hand sides, one factorization
+c  = cond(A);
+xn = (A'*A) \ (A'*y);       % normal equations: fast, but cond is squared</code></pre>
+    <p><a href="../handouts/2026-10-13-qr-study-guide.pdf">Handout: QR factorization and least squares study guide (PDF)</a></p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Reflections and rotations preserve lengths, so they do not amplify rounding: $\operatorname{cond}(Q)=1$.</li>
+      <li>$\operatorname{cond}(A^TA)=\operatorname{cond}(A)^2$; information can be lost before solving even begins.</li>
+      <li>Householder clears a column per step (full matrices); Givens clears one entry per step (sparse matrices).</li>
+      <li>$A=QR$ is Gram–Schmidt in matrix form, computed stably.</li>
+      <li>Center and scale your basis. For rank-deficient problems use QR with pivoting or the SVD, never the normal equations.</li>
+      <li>Default to <code>A\b</code>. Use the normal equations only when $A$ is known to be well conditioned and speed matters.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Sections 3.3–3.6 (conditioning of least squares, Householder, Givens, Gram–Schmidt, rank deficiency).</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-09.html">← Previous lecture</a>
+    <a href="lecture-11.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

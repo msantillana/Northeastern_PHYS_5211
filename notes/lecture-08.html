@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 8: Solving Least Squares with QR: Householder Reflections — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 8 — Solving Least Squares with QR: Householder Reflections</h1>
+    <p class="meta">Tuesday, Oct 6 · Least Squares</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Define a Householder reflector and state why it is symmetric, orthogonal, and its own inverse.</li>
+      <li>Construct the reflector that zeros a vector below its first entry, with the numerically safe sign.</li>
+      <li>Reduce a tall matrix to triangular form, $A=QR$, one column at a time.</li>
+      <li>Solve a least-squares problem with QR and read off the residual norm for free.</li>
+    </ul>
+
+    <h2>1. Why orthogonal transformations?</h2>
+    <p>For $A\in\mathbb R^{m\times n}$ with $m&gt;n$ we want $\min_x\|Ax-b\|_2$. Any orthogonal $Q$ preserves lengths, $\|Q^T v\|_2=\|v\|_2$, so it leaves the size of the residual unchanged. If we can find $Q$ that makes $Q^TA$ upper triangular, the problem becomes trivial:</p>
+    $$\|Ax-b\|_2^2=\|Q^TAx-Q^Tb\|_2^2=\left\|\begin{pmatrix}R_1\\0\end{pmatrix}x-\begin{pmatrix}c_1\\c_2\end{pmatrix}\right\|_2^2=\|R_1x-c_1\|_2^2+\|c_2\|_2^2 .$$
+    <p>The second term does not depend on $x$. So solve the square triangular system $R_1x=c_1$; the minimum residual is $\|c_2\|_2$.</p>
+
+    <h2>2. The Householder reflector</h2>
+    $$H=I-2\frac{vv^T}{v^Tv}.$$
+    <p>$H$ reflects every vector across the hyperplane orthogonal to $v$: it sends $v\mapsto -v$ and leaves every $w\perp v$ fixed. Hence $H^T=H$, $H^TH=I$, and $H^2=I$.</p>
+    <p>To map a vector $x$ onto a multiple of $e_1$, choose</p>
+    $$v=x+\operatorname{sign}(x_1)\,\|x\|_2\,e_1\quad\Longrightarrow\quad Hx=-\operatorname{sign}(x_1)\,\|x\|_2\,e_1 .$$
+    <div class="warning-banner">
+      <strong>Watch out:</strong> the sign is chosen so that the first entry of $v$ is a sum of two numbers with the same sign. The opposite choice subtracts two nearly equal numbers whenever $x$ is already close to a multiple of $e_1$: catastrophic cancellation, exactly as in Week 2.
+    </div>
+    <p>In practice $H$ is never formed. With $\beta=2/(v^Tv)$, applying it costs $O(m)$:</p>
+    $$Hy=y-\beta\,(v^Ty)\,v .$$
+
+    <h2>3. Worked example: $A=QR$ for a $3\times2$ matrix</h2>
+    $$A=\begin{pmatrix}1&2\\1&3\\1&0\end{pmatrix},\qquad b=\begin{pmatrix}1\\2\\3\end{pmatrix}.$$
+    <div class="example-box">
+      <span class="label">First reflection $H_1$ (clears column 1)</span>
+      <p>$a_1=(1,1,1)^T$, $\|a_1\|_2=\sqrt3$, $v_1=(1+\sqrt3,1,1)^T$, $\beta_1=(3-\sqrt3)/6$. Applying $H_1$ to both columns:</p>
+      $$H_1A=\begin{pmatrix}-\sqrt3&-5/\sqrt3\\0&\frac{9-\sqrt3}{6}\\0&-\frac{9+\sqrt3}{6}\end{pmatrix}\approx\begin{pmatrix}-1.7321&-2.8868\\0&1.2113\\0&-1.7887\end{pmatrix}.$$
+    </div>
+    <div class="example-box">
+      <span class="label">Second reflection $H_2$ (clears below the (2,2) entry)</span>
+      <p>Work only on the trailing subvector $x=\bigl(\tfrac{9-\sqrt3}{6},-\tfrac{9+\sqrt3}{6}\bigr)^T$, with $\|x\|_2=\sqrt{14/3}\approx2.1602$. Embedding the $2\times2$ reflector in the identity leaves row 1 and column 1 untouched:</p>
+      $$R=H_2H_1A=\begin{pmatrix}-\sqrt3&-5/\sqrt3\\0&-\sqrt{14/3}\\0&0\end{pmatrix},\qquad Q=H_1H_2\approx\begin{pmatrix}-0.5774&-0.1543&-0.8018\\-0.5774&-0.6172&0.5345\\-0.5774&0.7715&0.2673\end{pmatrix}.$$
+    </div>
+    <p>An $m\times n$ matrix needs $n$ reflections (or $n-1$ if $m=n$). Reflection $k$ acts on an $(m-k+1)$-dimensional subvector, so later steps never undo earlier zeros.</p>
+
+    <h2>4. The least-squares solution, two ways</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Normal equations</th><th>Householder QR</th></tr>
+      <tr><td>$A^TA=\begin{pmatrix}3&5\\5&13\end{pmatrix}$, $A^Tb=\begin{pmatrix}6\\8\end{pmatrix}$, $\det=14$</td>
+          <td>$c=H_2H_1b=\bigl(-2\sqrt3,\ 6/\sqrt{42},\ 4/\sqrt{14}\bigr)^T$</td></tr>
+      <tr><td>$x=\tfrac1{14}\begin{pmatrix}13&-5\\-5&3\end{pmatrix}\begin{pmatrix}6\\8\end{pmatrix}$</td>
+          <td>Back substitution on $R_1x=c_1$</td></tr>
+      <tr><td colspan="2" style="text-align:center">Both give $x^*=(19/7,\,-3/7)^T\approx(2.7143,\,-0.4286)^T$</td></tr>
+    </table></div>
+    <p>The residual is $r=b-Ax^*=\tfrac17(-6,4,2)^T$ with $\|r\|_2=\sqrt{8/7}\approx1.0690$, exactly $|c_2|=4/\sqrt{14}$. Optimality check: $A^Tr=0$.</p>
+
+    <h3>Extension: a fourth observation</h3>
+    <p>Appending the row $(1,0)$ to $A$ and the value $4$ to $b$ makes $\|a_1\|_2=2$, so $v_1=(3,1,1,1)^T$ and $H_1$ is rational. Now $H_2$ must clear two entries. The solution becomes $x^*=(10/3,-2/3)^T$ with $\|r\|_2=\sqrt2=\|c_2\|_2$. Rows 3 and 4 of $A$ are identical while their data differ (3 and 4), so the fit predicts $10/3$ for both: one way to see why the residual cannot vanish.</p>
+
+    <h2>5. Comparing the methods</h2>
+    <div class="table-scroll"><table>
+      <tr><th></th><th>Normal equations</th><th>Householder QR</th></tr>
+      <tr><td>System solved</td><td>$A^TA$ ($n\times n$)</td><td>$R_1$ (triangular, $n\times n$)</td></tr>
+      <tr><td>Conditioning</td><td>$\kappa(A^TA)=\kappa(A)^2$</td><td>works with $\kappa(A)$</td></tr>
+      <tr><td>Leading cost</td><td>$\approx mn^2+\tfrac13n^3$</td><td>$\approx 2mn^2-\tfrac23n^3$</td></tr>
+      <tr><td>Stability</td><td>can lose many digits when $A$ is ill-conditioned</td><td>backward stable</td></tr>
+      <tr><td>Residual norm</td><td>computed separately</td><td>read off as $\|c_2\|_2$</td></tr>
+    </table></div>
+    <p>QR costs up to twice as much but avoids squaring the condition number, which is why it is the default in numerical software (<code>numpy.linalg.lstsq</code> uses the SVD; MATLAB's <code>A\b</code> uses QR).</p>
+
+    <h2>Practice problems</h2>
+    <ul>
+      <li>Verify $H_1^T=H_1$ and $H_1^2=I$ for the reflector above.</li>
+      <li>Repeat the first step with $v=a_1-\sqrt3\,e_1$. What is $H_1a_1$ now, and why is this worse in floating point?</li>
+      <li>Prove that $I-2vv^T/(v^Tv)$ is unchanged when $v$ is scaled by any nonzero constant.</li>
+      <li>For $A_\varepsilon=\begin{pmatrix}1&1\\\varepsilon&0\\0&\varepsilon\end{pmatrix}$, compute $A_\varepsilon^TA_\varepsilon$. What happens in floating point when $\varepsilon^2&lt;\varepsilon_{\text{mach}}$?</li>
+    </ul>
+    <p>The full lesson, with every intermediate matrix in exact and decimal form and the complete $4\times2$ extension:</p>
+    <p><a href="../handouts/2026-10-06-householder-qr-least-squares.pdf">Handout: Householder transformations, QR factorization, and least squares (PDF)</a></p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Orthogonal transformations do not change residual norms, so they can triangularize a least-squares problem safely.</li>
+      <li>A Householder reflector zeros a whole column below the diagonal in one step; choose the sign that avoids cancellation.</li>
+      <li>QR solves $R_1x=c_1$ and gives the minimum residual as $\|c_2\|_2$.</li>
+      <li>The normal equations square the condition number; QR does not.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Sections 3.4–3.5 (orthogonal transformations, Householder QR).</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-07.html">← Previous lecture</a>
+    <a href="lecture-09.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>
