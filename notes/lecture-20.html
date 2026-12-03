@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 20: Training Deep Networks & Language Models: SGD, Vanishing Gradients, Attention & Transformers — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 20 — Training Deep Networks &amp;amp; Language Models: SGD, Vanishing Gradients, Attention &amp;amp; Transformers</h1>
+    <p class="meta">Thursday, Nov 19 · Machine Learning</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <p><a href="../slides/2026-11-17-least-squares-to-language-models.pdf">Slides: From least squares to language models (PDF)</a>. This session covers slides 46–72: training in practice, Part 5 (deep networks) and Part 6 (language models).</p>
+
+    <h2>Where we left off</h2>
+    <p>Neural network = learned features + a linear classifier, trained by steepest descent with gradients from backpropagation. Least squares can classify but punishes "too correct" points; cross-entropy and hidden layers fix that, with gradient $X^T(p-y)$; backpropagation costs about 2–3 loss evaluations whatever the number of parameters.</p>
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Train with stochastic gradient descent and guard against overfitting with a validation set.</li>
+      <li>Explain vanishing and exploding gradients as a long product of Jacobians, i.e. power iteration.</li>
+      <li>Describe the three linear-algebra fixes for deep networks: initialization, residual connections, normalization.</li>
+      <li>See a language model as a softmax classifier over a vocabulary, and build up to the transformer piece by piece.</li>
+    </ul>
+
+    <h2>1. Training in practice</h2>
+    <h3>Stochastic gradient descent</h3>
+    <p>The full gradient sums over all $n$ samples; with $n$ in the millions, one exact step is one pass over the data. Instead, average over a random <strong>minibatch</strong> $B$ of 32–512 samples:</p>
+    $$\theta\leftarrow\theta-\eta\cdot\frac{1}{|B|}\sum_{i\in B}\nabla\ell_i(\theta).$$
+    <p>The minibatch gradient is a noisy but unbiased estimate of the full average. An <em>iteration</em> is one update; an <em>epoch</em> is one pass through the data. Momentum and Adam average past gradients and rescale each parameter's step, easing ill-conditioning. Many cheap, noisy steps beat a few exact, expensive ones, and the noise can help escape poor valleys.</p>
+    <h3>The whole method in about fifteen lines</h3>
+<pre><code>m = 20; eta = 0.05;                       % hidden size, step size
+W1 = randn(m,2)*sqrt(2/2); b1 = zeros(m,1);
+w2 = randn(m,1)*sqrt(2/m); b2 = 0;
+for epoch = 1:200
+  for i = randperm(n)                     % SGD, batch of 1
+    x = X(i,:)'; yi = y(i);               % y in {0,1}
+    z1 = W1*x + b1; h = max(z1,0);        % forward
+    p = 1/(1 + exp(-(w2'*h + b2)));
+    d2 = p - yi;                          % backward
+    d1 = (w2*d2) .* (z1 > 0);
+    W1 = W1 - eta*d1*x'; b1 = b1 - eta*d1;
+    w2 = w2 - eta*d2*h;  b2 = b2 - eta*d2;
+  end
+end</code></pre>
+    <p>Every line maps to a formula from Nov 17: the forward pass, $\delta_2=p-y$, $\delta_1$ through the transpose and the ReLU slope, and outer-product updates. Exercise: train on the rings, then delete <code>max(·,0)</code>. What happens?</p>
+    <h3>Fitting the training data is not the goal</h3>
+    <p>Split labeled data into a <strong>training</strong> set (gradients), a <strong>validation</strong> set (choosing $m$, $\eta$, when to stop), and a <strong>test</strong> set (one final honest accuracy). Overfitting, where training error falls while validation error rises, is the high-degree polynomial of Oct 15 again. Remedies: more data, fewer parameters, early stopping, a ridge penalty $\lambda\|\theta\|^2$. Why very large networks often generalize well anyway is an open research question.</p>
+
+    <h2>2. Deep networks</h2>
+    <p>Stack layers, $h_0=x$, $h_\ell=\varphi(W_\ell h_{\ell-1}+b_\ell)$ for $\ell=1,\dots,L$. Each layer builds features of features (edges, then shapes, then objects in image networks), and the number of linear pieces a ReLU network can form can grow exponentially with depth but only polynomially with width. Training is unchanged; backpropagation just has more steps. Yet until about 2010 deep networks were very hard to train, for a linear-algebra reason.</p>
+    <h3>Gradients pass through a product of matrices</h3>
+    $$\frac{\partial L}{\partial h_0}=J_1^TJ_2^T\cdots J_L^T\,\frac{\partial L}{\partial h_L},\qquad J_\ell=D_\ell W_\ell,\quad D_\ell=\operatorname{diag}\bigl(\varphi'(z_\ell)\bigr).$$
+    <p>Repeated multiplication behaves like power iteration (Nov 10): sizes grow or shrink geometrically with the singular values. $0.9^{50}\approx0.005$ (vanishing: early layers stop learning); $1.1^{50}\approx117$ (exploding: training diverges). Sigmoid layers made this worse, since $\sigma'(z)\le\tfrac14$; ReLU's slope is exactly 1 where active.</p>
+    <h3>Three fixes, all linear algebra</h3>
+    <div class="table-scroll"><table>
+      <tr><th>Fix</th><th>What it does</th><th>Course connection</th></tr>
+      <tr><td>Careful initialization</td><td>Entries of $W_\ell\sim N(0,2/n_{\text{in}})$ keep the size of $h_\ell$ and of the backward signal roughly constant with ReLU (He et al., 2015)</td><td>Keep scales near 1</td></tr>
+      <tr><td>Residual connections</td><td>$h_\ell=h_{\ell-1}+f(h_{\ell-1})$ has Jacobian $I+\partial f/\partial h$, close to the identity, so gradients pass through 100+ layers (ResNet, 2015)</td><td>One forward Euler step of $dh/dt=f(h)$ (coming later)</td></tr>
+      <tr><td>Normalization</td><td>Rescale activations to mean 0, variance 1 inside the network (batch norm, layer norm)</td><td>Standardizing features lowers $\kappa$ (Part 2, Sept 17)</td></tr>
+    </table></div>
+    <h3>Convolution: structure built in</h3>
+    <p>A fully connected layer on a $1000\times1000$ image would need $10^{12}$ weights. A convolution slides one small filter (say 9 weights) across the image; as a matrix it is sparse and banded with repeated diagonals. The tridiagonal $[1\ {-2}\ 1]$ matrix of the heat equation (Sept 24) is exactly a convolution with that filter.</p>
+
+    <h2>3. Language models</h2>
+    <p><strong>A language model is a classifier whose classes are the words of a vocabulary.</strong> Input: the text so far. Output: a probability for every possible next token. Every position in every sentence is a free labeled example ("The cat sat on the" → "mat").</p>
+    <h3>Tokens, softmax, and the bigram model</h3>
+    <p>Text is split into <strong>tokens</strong> (words, word pieces, punctuation) from a vocabulary of $V\approx$ 50,000–200,000; pieces mean no word is ever out of vocabulary. For $V$ classes, softmax replaces the sigmoid:</p>
+    $$p_k=\frac{e^{z_k}}{\sum_j e^{z_j}},\qquad \frac{\partial\ell}{\partial z}=p-\operatorname{onehot}(y).$$
+    <p>Logistic regression is the case $V=2$, and the gradient is again prediction minus truth. Compute it as $\operatorname{softmax}(z-\max z)$ so that $e^{1000}$ never overflows. The simplest language model, a <strong>bigram table</strong> $z=W\,\operatorname{onehot}(\text{current})$, is multiclass logistic regression on one feature; trained with cross-entropy it recovers the counts $P(j\mid i)\approx\operatorname{count}(i\to j)/\operatorname{count}(i)$. One token of memory produces word-like gibberish.</p>
+    <h3>Embeddings and the 2003 neural language model</h3>
+    <p>An <strong>embedding matrix</strong> $E$ ($V\times d$, $d\approx$ 100–10,000) gives each token a short learned vector, row $k$ of $E$. Like eigenfaces (Nov 12), each token gets a few coordinates in a learned basis; like a truncated SVD, the $V\times V$ bigram matrix is replaced by thin factors. Bengio et al. (2003) concatenated the embeddings of the last $k$ tokens and fed them to the two-layer network of Nov 17 with $V$ outputs. Its limitation: a fixed window, with separate weights per position.</p>
+    <h3>Attention</h3>
+    <p>In "The trophy didn't fit in the suitcase because <em>it</em> was too big," the new vector for "it" is a weighted average of vectors from earlier words, with weights computed from the words themselves. In matrix form, with $X$ ($n\times d$) holding one row per position and learned $d\times d_k$ matrices:</p>
+    $$Q=XW_Q,\quad K=XW_K,\quad V=XW_V,\qquad S=\frac{QK^T}{\sqrt{d_k}},\quad S_{ij}=-\infty\ (j\gt i),\qquad \text{output}=\operatorname{softmax}_{\text{rows}}(S)\,V .$$
+    <p>Dividing by $\sqrt{d_k}$ keeps the variance of the scores at 1 (with $d_k=128$ they would otherwise be around $\pm11$, and softmax would saturate): the same "keep scales near 1" idea as initialization. Attention treats its rows as a set, so a <strong>position vector</strong> is added to each embedding; the original transformer used $\sin\bigl(\text{pos}/10000^{2i/d}\bigr)$, $\cos\bigl(\text{pos}/10000^{2i/d}\bigr)$, a Fourier basis (Oct 1–8).</p>
+    <h3>The transformer: every piece is familiar</h3>
+    <div class="table-scroll"><table>
+      <tr><th>Piece</th><th>Where we met it</th></tr>
+      <tr><td>Embeddings</td><td>Eigenfaces / SVD (Nov 12)</td></tr>
+      <tr><td>Position vectors</td><td>Fourier basis (Oct 1–8)</td></tr>
+      <tr><td>Attention</td><td>Dot products + softmax</td></tr>
+      <tr><td>Residual + normalize</td><td>Part 5 fixes</td></tr>
+      <tr><td>MLP at each position</td><td>Two-layer network (Nov 17)</td></tr>
+      <tr><td>Softmax + cross-entropy</td><td>Logistic regression (Nov 17)</td></tr>
+      <tr><td>Training</td><td>Backpropagation + SGD/Adam</td></tr>
+    </table></div>
+    <p>Blocks of (attention + residual + normalize) and (MLP + residual + normalize) are repeated $N\approx$ 12 to 100+ times, followed by a linear layer and softmax (Vaswani et al., 2017).</p>
+    <h3>Scale and generation</h3>
+    <p>GPT-3 (2020): $175\times10^9$ parameters, about $300\times10^9$ training tokens, and about $6\times\text{parameters}\times\text{tokens}\approx3\times10^{23}$ floating-point operations, almost all matrix products (hence GPUs), much of it in 16-bit floats such as bfloat16 with about 3 significant digits. Generation is a loop: compute logits, set $p=\operatorname{softmax}(z/T)$, sample a token, append, repeat.</p>
+    <div class="table-scroll"><table>
+      <tr><th>Temperature, logits $(2,1,0)$</th><th>Probabilities</th></tr>
+      <tr><td>$T=0.5$</td><td>0.87, 0.12, 0.02</td></tr>
+      <tr><td>$T=1$</td><td>0.67, 0.24, 0.09</td></tr>
+      <tr><td>$T=2$</td><td>0.51, 0.31, 0.19</td></tr>
+    </table></div>
+    <p>Low $T$ is safe and repetitive; high $T$ is varied with more errors; $T\to0$ always picks the most likely token. The AI agent you used in Week 3 is this loop, run once per token of its answer.</p>
+
+    <h2>Questions for discussion</h2>
+    <ul>
+      <li>Why do neural networks use gradient methods instead of Newton's method, which converges much faster?</li>
+      <li>Backpropagation and finite differences both give gradients. When would you use each?</li>
+      <li>Where in training a language model could floating-point errors cause trouble? Name two places.</li>
+      <li>A model fits its training data perfectly. What is the first thing you should check?</li>
+      <li>A language model is "only" predicting the next token. What does it have to learn to do that very well?</li>
+      <li>Which steps of a language model are linear, and which are not?</li>
+    </ul>
+
+    <h2>Try it in MATLAB</h2>
+    <ul>
+      <li><strong>A network from scratch.</strong> Train the two-layer network on rings and XOR. Gradient-check it first. Then remove the ReLU and explain the result.</li>
+      <li><strong>A character language model.</strong> Build a bigram model from a text ($V\approx30$ characters) by counting. Generate text at $T=0.5$, 1 and 2, and describe the differences.</li>
+    </ul>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>SGD trades exact gradients for many cheap noisy steps; validation data, not training loss, decides when to stop.</li>
+      <li>Deep-network gradients are long products of Jacobians; they vanish or explode like power iteration.</li>
+      <li>Initialization, residual connections and normalization all keep scales near 1.</li>
+      <li>A language model is softmax regression over tokens on learned features of the context; attention makes those features depend on the whole text.</li>
+      <li>A transformer is built entirely from tools of this course, run at enormous scale.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Goodfellow, Bengio and Courville, <em>Deep Learning</em> (2016), Chapters 6–8. A. Karpathy, <em>Neural Networks: Zero to Hero</em> (videos, from bigrams to a small GPT). Original papers: Rumelhart, Hinton and Williams (1986); Bengio et al. (2003); He et al. (2015); Vaswani et al. (2017).</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-19.html">← Previous lecture</a>
+    <a href="lecture-21.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

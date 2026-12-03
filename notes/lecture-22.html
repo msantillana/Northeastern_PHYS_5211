@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 22: Designing AI Platforms: LLMs with Humans in the Loop vs AlphaGo and IBM Watson — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 22 — Designing AI Platforms: LLMs with Humans in the Loop vs AlphaGo and IBM Watson</h1>
+    <p class="meta">Thursday, Dec 3 · AI Systems</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Describe three landmark AI systems (IBM Watson, AlphaGo, and LLM assistants) in terms of the numerical tools of this course.</li>
+      <li>Identify the design choices that distinguish them: objective, data, verifier, and where humans enter.</li>
+      <li>Explain why a clear verifier (winning a game) lets a system improve by self-play, while open-ended language tasks rely on human feedback.</li>
+      <li>Formulate design principles for a trustworthy AI platform, including calibrated confidence and human oversight.</li>
+    </ul>
+
+    <h2>1. What is an AI platform?</h2>
+    <p>A trained model is a function: positions to moves, questions to answers, token sequences to next-token probabilities. A <strong>platform</strong> is everything built around it so that it does useful work: how inputs are gathered, which tools and data it can reach, how its outputs are checked, when it defers to a person, and how it is evaluated and improved. The Nov 24 lecture called this the <em>harness</em>. Today we compare three very different designs.</p>
+
+    <h2>2. IBM Watson (2011): a pipeline of many scorers</h2>
+    <p>In February 2011, IBM's Watson defeated the two strongest human champions, Ken Jennings and Brad Rutter, on the quiz show <em>Jeopardy!</em>. Its DeepQA architecture (Ferrucci et al., 2010) was not one model but a long pipeline:</p>
+    <ol>
+      <li><strong>Question analysis:</strong> parse the clue and identify what kind of answer is wanted.</li>
+      <li><strong>Candidate generation:</strong> search a large, locally stored corpus (encyclopedias, dictionaries, news) for hundreds of possible answers. Watson was not connected to the internet during play.</li>
+      <li><strong>Evidence scoring:</strong> many separate algorithms score each candidate against retrieved passages (type match, dates, geography, passage similarity).</li>
+      <li><strong>Merging and ranking:</strong> a trained statistical model combines the hundreds of scores into one <em>confidence</em> per candidate, in the spirit of the logistic regression of Nov 17: a weighted sum of features passed through a sigmoid.</li>
+      <li><strong>Decision:</strong> buzz in only if the top confidence exceeds a threshold, and size wagers by confidence.</li>
+    </ol>
+    <p>Its best-known error shows the value of calibrated confidence: in Final Jeopardy, category "U.S. Cities," Watson answered "Toronto," but its confidence was low and it had wagered only a small amount. The system knew that it did not know.</p>
+    <p>Watson's game was narrow and had an answer key; the hard part was speed and breadth of retrieval, run on about 2,880 processor cores. When IBM moved the Watson brand to open-ended domains such as oncology, where questions are ill-posed, data are messy and correctness is hard to check, results fell short of expectations, and IBM sold its Watson Health business in 2022.</p>
+
+    <h2>3. AlphaGo (2016): learning from a perfect verifier</h2>
+    <p>Go has about $10^{170}$ legal positions and roughly 250 legal moves per turn, far too many for the brute-force search that let Deep Blue beat Kasparov at chess in 1997. DeepMind's AlphaGo (Silver et al., 2016) beat European champion Fan Hui 5–0 in 2015 and Lee Sedol, one of the world's best players, 4–1 in March 2016. It combined:</p>
+    <div class="table-scroll"><table>
+      <tr><th>Component</th><th>What it is</th><th>Course connection</th></tr>
+      <tr><td>Policy network</td><td>A deep convolutional network giving a probability for each of the 361 board points</td><td>Softmax classifier over moves (Nov 19); convolution as a banded matrix</td></tr>
+      <tr><td>Supervised stage</td><td>Trained to predict expert moves from about 30 million positions of human games</td><td>Cross-entropy, backpropagation, SGD</td></tr>
+      <tr><td>Reinforcement stage</td><td>Improved by playing against earlier versions of itself and reinforcing moves from won games</td><td>Policy gradient: the weighted log-likelihood step of Nov 24</td></tr>
+      <tr><td>Value network</td><td>Predicts the probability of winning from a position</td><td>Regression on outcomes</td></tr>
+      <tr><td>Monte Carlo tree search</td><td>Explores promising move sequences, guided by both networks</td><td>Random sampling to estimate expectations</td></tr>
+    </table></div>
+    <p>The successor AlphaGo Zero (2017) dropped the human games entirely: starting from random play and learning only from self-play, it beat the version that defeated Lee Sedol by 100 games to 0. This was possible because Go provides a <strong>perfect, free verifier</strong>: the rules decide who won, every game generates fresh training data, and a simulator makes practice unlimited.</p>
+
+    <h2>4. LLM assistants: open-ended goals, humans in the loop</h2>
+    <p>An assistant such as Claude or ChatGPT is a next-token predictor pretrained on text, then fine-tuned on demonstrations and human (or AI-assisted) preferences, and deployed inside a harness with instructions, tools, retrieval and safety checks (<a href="lecture-21.html">Nov 24 notes</a>). Its tasks have no rulebook that declares a winner: "explain QR factorization to a first-year student" has many good answers and many subtly wrong ones. So humans enter at every stage:</p>
+    <ul>
+      <li><strong>Training:</strong> people write demonstrations and compare responses; their judgments train a reward model (logistic regression on comparisons).</li>
+      <li><strong>Specification:</strong> people write the principles the model is trained to follow and the platform instructions it receives.</li>
+      <li><strong>Use:</strong> the user states the goal, supplies context, and checks the result; agent harnesses ask for confirmation before consequential actions.</li>
+      <li><strong>Evaluation:</strong> people and test suites assess behavior before and after deployment.</li>
+    </ul>
+    <p>Where a verifier <em>does</em> exist, platforms use it: code can be run against tests, math can be checked symbolically or numerically, and a tool can compute what the model would otherwise guess. Much recent progress comes from reinforcement learning on tasks with checkable answers.</p>
+
+    <h2>5. Comparing the designs</h2>
+    <div class="table-scroll"><table>
+      <tr><th></th><th>IBM Watson (2011)</th><th>AlphaGo (2016)</th><th>LLM assistants (2022–)</th></tr>
+      <tr><td>Task</td><td>One narrow format: quiz clues</td><td>One game with fixed rules</td><td>Open-ended language, code, analysis</td></tr>
+      <tr><td>Objective</td><td>Correct answer, with confidence</td><td>Win</td><td>Helpful, honest, harmless responses</td></tr>
+      <tr><td>Verifier</td><td>Answer key (in training)</td><td>The rules: perfect and free</td><td>Mostly human judgment; tests and tools where possible</td></tr>
+      <tr><td>Data</td><td>Curated text corpora, past clues</td><td>Human games, then self-play</td><td>Web-scale text, demonstrations, preferences</td></tr>
+      <tr><td>Architecture</td><td>Hand-engineered pipeline, hundreds of scorers</td><td>Neural networks + tree search</td><td>One general transformer + harness</td></tr>
+      <tr><td>Humans</td><td>Engineers design every component</td><td>Supply initial games; later none</td><td>In training, specification, use and evaluation</td></tr>
+      <tr><td>Typical failure</td><td>Brittle outside its format</td><td>Surprising blind spots in rare positions</td><td>Fluent, confident errors; over-agreement</td></tr>
+    </table></div>
+    <div class="warning-banner">
+      <strong>The central lesson:</strong> the availability of a cheap, reliable verifier determines how far a system can improve on its own. Where outcomes can be checked automatically, self-improvement scales; where they cannot, human judgment is both the training signal and the safety net, and its blind spots become the system's.
+    </div>
+
+    <h2>6. Design principles for an AI platform</h2>
+    <ul>
+      <li><strong>Define the objective and how it is verified.</strong> If you cannot say how a correct output is recognized, you cannot train, evaluate, or trust the system on that task.</li>
+      <li><strong>Report calibrated confidence.</strong> Watson's low-confidence "Toronto" did little damage. A confidence score is useful only if a 70% claim is right about 70% of the time.</li>
+      <li><strong>Route exact work to tools.</strong> Arithmetic, linear solves, current facts and code execution belong to tools whose correctness does not depend on next-token probabilities.</li>
+      <li><strong>Keep humans at the consequential decisions.</strong> Confirmation before irreversible actions, review of high-stakes outputs, and clear accountability.</li>
+      <li><strong>Evaluate on held-out and adversarial cases.</strong> The overfitting and reward-hacking lessons of Nov 19–24 apply to platforms as a whole.</li>
+      <li><strong>Watch the distribution shift.</strong> Watson's quiz skills did not transfer to clinical decisions; check performance in the setting where the system is actually used.</li>
+    </ul>
+
+    <h2>Questions for discussion</h2>
+    <ul>
+      <li>Which tasks in scientific computing have a cheap verifier (like Go), and which do not? How should an AI-assisted workflow differ between them?</li>
+      <li>AlphaGo Zero outperformed the version trained on human games. Under what conditions would you expect human data to help or hurt a system?</li>
+      <li>Watson combined hundreds of hand-built scorers; an LLM is one general model. What are the advantages of each for debugging and for trust?</li>
+      <li>In your final project, where are the humans in the loop, and what is your verifier?</li>
+    </ul>
+
+    <h2>AI tool connection</h2>
+    <p>Pick a numerical task from this semester (a linear solve, a root, an eigenvalue). Ask an AI assistant for the answer <em>and</em> for its confidence. Then verify it with a tool (MATLAB, a residual check, a gradient check). Repeat for ten tasks and plot claimed confidence against actual correctness. Is the assistant calibrated? How would you design the platform around it to catch its mistakes?</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Watson was a pipeline of scorers combined into a calibrated confidence; AlphaGo was neural networks plus search improving by self-play; LLM assistants are general predictors shaped by human feedback inside a harness.</li>
+      <li>A cheap, reliable verifier enables self-improvement; without one, humans supply the training signal and the oversight.</li>
+      <li>Good platforms define verification, report calibrated confidence, use tools for exact work, and keep humans at consequential decisions.</li>
+      <li>Every component maps back to course tools: logistic regression, softmax classifiers, Monte Carlo sampling, backpropagation and SGD.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">D. Ferrucci et al., "Building Watson: an overview of the DeepQA project," <em>AI Magazine</em> 31 (2010). D. Silver et al., "Mastering the game of Go with deep neural networks and tree search," <em>Nature</em> 529 (2016), and "Mastering the game of Go without human knowledge," <em>Nature</em> 550 (2017). L. Ouyang et al., "Training language models to follow instructions with human feedback" (2022). Slides: <a href="../slides/2026-11-24-bag-of-words-to-claude.pdf">From bag of words to Claude</a>, Parts 8–9.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-21.html">← Previous lecture</a>
+    <a href="lecture-23.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

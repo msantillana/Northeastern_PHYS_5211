@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 23: What Is Claude or ChatGPT? — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 23 — What Is Claude or ChatGPT?</h1>
+    <p class="meta">Dec 5 · AI Systems</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Distinguish the <em>model</em> (trained weights) from the <em>product</em> (model plus harness).</li>
+      <li>Follow a single message through an assistant: tokens, context, forward passes, sampling, tools.</li>
+      <li>Summarize how these assistants are trained, and what each stage contributes to their behavior.</li>
+      <li>Predict their characteristic strengths and failure modes from how they work.</li>
+      <li>Adopt a verification workflow for using them in scientific computing.</li>
+    </ul>
+
+    <h2>1. Two products, one recipe</h2>
+    <p>ChatGPT (OpenAI) was released in November 2022; Claude (Anthropic) followed in March 2023. Both are chat interfaces to large decoder-only transformers, trained by the recipe of Nov 19–24: pretraining by next-token prediction, supervised fine-tuning on example conversations, and preference training. Each company offers a family of models that trade speed and cost against capability, and updates them frequently, so specific model names and limits change quickly. The principles below do not.</p>
+    <div class="table-scroll"><table>
+      <tr><th>Layer</th><th>What it is</th><th>Where we met it</th></tr>
+      <tr><td>Weights</td><td>Billions of numbers: embeddings, attention and MLP matrices</td><td>Nov 17–19</td></tr>
+      <tr><td>Pretraining</td><td>Next-token cross-entropy on trillions of tokens</td><td>Nov 19</td></tr>
+      <tr><td>Fine-tuning and preferences</td><td>Demonstrations, reward models, RLHF / RLAIF, written principles</td><td>Nov 24</td></tr>
+      <tr><td>Harness</td><td>System prompt, conversation history, tools, files, memory, safety checks</td><td>Nov 24, Dec 3</td></tr>
+      <tr><td>Interface</td><td>Chat apps, coding agents, spreadsheet and browser integrations, APIs</td><td>Week 3 (Pset 1 with agents)</td></tr>
+    </table></div>
+    <p>The same weights behave differently in a chat window, a coding agent, or a developer's application, because each harness supplies different instructions and tools.</p>
+
+    <h2>2. What happens when you press Enter</h2>
+    <ol>
+      <li><strong>Assemble the context.</strong> The harness concatenates the platform's system prompt, any instructions or memories, earlier turns, attached documents, and your message into one token sequence. The model sees nothing else: within a conversation, the weights never change.</li>
+      <li><strong>Process the prompt.</strong> All prompt tokens pass through the transformer in parallel; keys and values are cached (the KV cache).</li>
+      <li><strong>Generate.</strong> The model outputs logits for the next token; the harness samples one (with a temperature), appends it, and repeats. Text streams to your screen token by token, which is why long answers take longer than long questions.</li>
+      <li><strong>Use tools.</strong> If the model emits a tool request (run code, search, read a file), the harness executes it and pastes the result into the context; generation continues with that result available.</li>
+      <li><strong>Stop.</strong> Generation ends at an end-of-turn token or a length limit. Safety classifiers may screen inputs and outputs along the way.</li>
+    </ol>
+    <p>An <strong>agent</strong>, such as the coding agents used in Week 3, runs steps 3–4 many times toward a goal: edit a file, run the tests, read the errors, fix them, run again.</p>
+
+    <h2>3. How training shapes behavior</h2>
+    <ul>
+      <li><strong>Pretraining</strong> supplies language, broad knowledge, and skills like code and mathematics, all learned as by-products of predicting text. It also fixes a <strong>knowledge cutoff</strong>: events after the training data are known only through the context (search, documents, the date in the system prompt).</li>
+      <li><strong>Supervised fine-tuning</strong> teaches the assistant role: answer the question instead of continuing a web page.</li>
+      <li><strong>Preference training</strong> teaches which of several plausible answers people judge better. OpenAI's InstructGPT work used human comparisons; Anthropic's Constitutional AI also uses a written set of principles to generate AI feedback. Both end in logistic regression on comparisons and a policy-gradient update (Nov 24).</li>
+      <li><strong>Specifications</strong> written by each company describe intended behavior: being helpful, being honest about uncertainty, avoiding harm, and following platform and user instructions within limits.</li>
+    </ul>
+
+    <h2>4. What follows from how they work</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Behavior</th><th>Why it happens</th><th>What to do</th></tr>
+      <tr><td>Fluent, broad explanations and code</td><td>Trained on vast amounts of text and code</td><td>Use for first drafts, explanations, scaffolding</td></tr>
+      <tr><td>Confident errors, invented citations</td><td>Likely-sounding text scores well under next-token training</td><td>Check facts and references against sources</td></tr>
+      <tr><td>Unreliable exact arithmetic</td><td>Digits are tokens, not numbers</td><td>Have it run code; check results yourself</td></tr>
+      <tr><td>Outdated information</td><td>Knowledge cutoff</td><td>Supply documents or enable search</td></tr>
+      <tr><td>Agreeing too readily</td><td>Preference training can reward agreement (reward hacking, Nov 24)</td><td>Ask for counterarguments; state your hypothesis as a question</td></tr>
+      <tr><td>Different answers to the same prompt</td><td>Sampling with temperature $T\gt0$</td><td>Re-run; treat consistency as weak evidence, not proof</td></tr>
+      <tr><td>Forgets long-ago context</td><td>Finite context window; costs grow like $n^2$</td><td>Restate key facts; keep tasks focused</td></tr>
+    </table></div>
+
+    <h2>5. Using assistants in scientific computing</h2>
+    <p>This course has asked you all semester to <em>predict before you run and explain what you see</em>. That protocol is the right way to use any assistant:</p>
+    <ol>
+      <li><strong>Predict.</strong> Before asking, write down what you expect: the order of convergence, the condition number, the iteration count, the sign of the error.</li>
+      <li><strong>Ask precisely.</strong> State the data types, tolerances, sizes, and what must be reported.</li>
+      <li><strong>Verify with independent checks</strong> that the course has taught you:
+        <ul>
+          <li>residuals $\|A\mathbf x-\mathbf b\|$ and orthogonality $A^T\mathbf r\approx0$ (Weeks 3–6);</li>
+          <li>condition numbers before trusting digits (Sept 17, Oct 13);</li>
+          <li>convergence rates against theory: Newton's ratio $|e_{k+1}|/|e_k|^2$, steepest descent's $(\kappa-1)/(\kappa+1)$ (Oct 29, Nov 5);</li>
+          <li>gradient checks against centered finite differences (Nov 17);</li>
+          <li>data types and silent promotions (Week 2), stable formulas such as <code>log1p</code> and shifted softmax (Nov 17–19).</li>
+        </ul></li>
+      <li><strong>Explain.</strong> If the result disagrees with your prediction, find out which one is wrong and why. Being able to explain the result, not just produce it, is what this course assesses.</li>
+    </ol>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> an assistant's explanation of its own code is generated text too, and can be wrong in the same ways as the code. A passing check you ran yourself is evidence; the assistant saying "this is correct" is not.
+    </div>
+
+    <h2>Questions for discussion</h2>
+    <ul>
+      <li>Which behaviors of an assistant come from its weights, and which from the harness? How would you test which is which?</li>
+      <li>Why might an assistant solve a hard integral correctly but multiply two 12-digit numbers incorrectly?</li>
+      <li>What would you need to see before trusting an assistant-written solver in a research code?</li>
+      <li>How should course policies on AI tools change as assistants become agents that run code themselves?</li>
+    </ul>
+
+    <h2>AI tool connection</h2>
+    <p>Run the same numerical question (for example, "how many steepest-descent iterations are needed for six digits on a quadratic with $\kappa=1000$?") through two different assistants and through your own calculation. Record where they agree, where they differ, and which verification step from Section 5 settles the disagreement. Bring the result to the final-project session on Dec 10.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Claude and ChatGPT are transformer language models (the weights) inside harnesses (instructions, tools, memory, safety checks).</li>
+      <li>Every reply is the predict–sample–append loop; tools and agents extend it with actions whose results return as text.</li>
+      <li>Pretraining gives knowledge and a cutoff; fine-tuning and preference training give the assistant's behavior.</li>
+      <li>Their failure modes follow from next-token prediction: confident errors, weak exact arithmetic, over-agreement.</li>
+      <li>Use them with the course's protocol: predict, ask precisely, verify independently, explain.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Slides: <a href="../slides/2026-11-24-bag-of-words-to-claude.pdf">From bag of words to Claude</a>, Parts 8–9. L. Ouyang et al., "Training language models to follow instructions with human feedback" (2022). Y. Bai et al., "Constitutional AI: harmlessness from AI feedback" (2022). Each company's published documentation and model specifications describe current models and intended behavior; check them for up-to-date details.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-22.html">← Previous lecture</a>
+    <span class="notes-link disabled">Next: Final project presentations (Dec 10)</span>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

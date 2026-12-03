@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 16: Steepest Descent for Multidimensional Optimization — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 16 — Steepest Descent for Multidimensional Optimization</h1>
+    <p class="meta">Thursday, Nov 5 · Optimization</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Explain why $-\nabla f$ is the direction of steepest local decrease.</li>
+      <li>Analyze steepest descent with exact line search on a quadratic, and derive its convergence factor $(\kappa-1)/(\kappa+1)$.</li>
+      <li>Explain the zigzag: successive search directions are orthogonal.</li>
+      <li>Choose a fixed step size from the Hessian's eigenvalues, and see how scaling the variables changes $\kappa$.</li>
+      <li>Connect steepest descent to the training of neural networks.</li>
+    </ul>
+
+    <h2>1. The direction of steepest descent</h2>
+    <p>For a small step $\alpha\mathbf p$ with $\|\mathbf p\|=1$, $f(\mathbf x+\alpha\mathbf p)\approx f(\mathbf x)+\alpha\,\nabla f(\mathbf x)^T\mathbf p$. By the Cauchy–Schwarz inequality, $\nabla f^T\mathbf p\ge-\|\nabla f\|$, with equality when $\mathbf p=-\nabla f/\|\nabla f\|$. So the negative gradient is the direction in which $f$ decreases fastest, locally. The algorithm (Cauchy, 1847):</p>
+    $$\mathbf x_{k+1}=\mathbf x_k-\alpha_k\nabla f(\mathbf x_k),$$
+    <p>with $\alpha_k$ from a line search (Nov 3) or fixed in advance. Each step needs only the gradient: $n$ numbers, no Hessian, no linear solve. That is why it scales to millions or billions of unknowns.</p>
+
+    <h2>2. The model problem: a quadratic</h2>
+    <p>Near a minimum every smooth function looks like a quadratic, so we study</p>
+    $$f(\mathbf x)=\tfrac12\mathbf x^TA\mathbf x-\mathbf b^T\mathbf x,\qquad A\ \text{symmetric positive definite},\qquad \nabla f=A\mathbf x-\mathbf b=-\mathbf r,$$
+    <p>whose minimizer solves $A\mathbf x^*=\mathbf b$. (So minimizing a quadratic and solving a linear system are the same problem; this is also how least squares looks, with $A=X^TX$.) Along the direction $\mathbf r_k$, the exact line search has a closed form:</p>
+    $$\alpha_k=\frac{\mathbf r_k^T\mathbf r_k}{\mathbf r_k^TA\,\mathbf r_k},\qquad \mathbf x_{k+1}=\mathbf x_k+\alpha_k\mathbf r_k .$$
+    <p>At the exact minimum along the line, the new gradient is perpendicular to the old direction: $\mathbf r_{k+1}^T\mathbf r_k=0$. Successive steps are at right angles, which produces the characteristic <strong>zigzag</strong>.</p>
+    <div class="example-box">
+      <span class="label">Worked example: $A=\operatorname{diag}(1,10)$, $\mathbf b=0$, $\mathbf x_0=(10,1)$</span>
+      <p>Here $\kappa(A)=10$. Every exact line search gives $\alpha_k=2/11\approx0.1818$, and the iterates are</p>
+      $$\mathbf x_k=\left(\tfrac{9}{11}\right)^k\begin{pmatrix}10\\(-1)^k\end{pmatrix}:\quad (10,1)\to(8.18,-0.82)\to(6.69,0.67)\to(5.48,-0.55)\to\cdots$$
+      <p>with $f=55\to36.8\to24.6\to16.5$, a factor $(9/11)^2\approx0.669$ per step. Reducing the error by $10^{-6}$ takes 69 steps. With $A=\operatorname{diag}(1,100)$ and $\mathbf x_0=(100,1)$ the factor is $99/101$ and it takes 691 steps.</p>
+    </div>
+    <figure>
+      <img src="../assets/img/steepest-descent-zigzag.png" alt="Elliptical contours elongated along x1, with the steepest descent path from (10, 1) bouncing between the upper and lower sides of the valley while slowly moving toward the origin.">
+      <figcaption>Steepest descent with exact line search on $f=\tfrac12(x_1^2+10x_2^2)$ from $(10,1)$. Each step is perpendicular to the previous one; the iterates bounce across the narrow direction while creeping along the long one.</figcaption>
+    </figure>
+
+    <h2>3. Convergence rate and the condition number</h2>
+    <p>For a quadratic with exact line searches (Kantorovich's inequality),</p>
+    $$\|\mathbf x_{k+1}-\mathbf x^*\|_A\le\frac{\kappa-1}{\kappa+1}\,\|\mathbf x_k-\mathbf x^*\|_A,\qquad \kappa=\frac{\lambda_{\max}(A)}{\lambda_{\min}(A)},\quad \|\mathbf v\|_A=\sqrt{\mathbf v^TA\mathbf v}.$$
+    <p>The worked example attains this bound exactly. Since $\frac{\kappa-1}{\kappa+1}\approx1-\frac2\kappa$ for large $\kappa$, gaining one decimal digit takes roughly $1.15\,\kappa$ iterations. Linear convergence, with a rate set entirely by conditioning.</p>
+    <figure>
+      <img src="../assets/img/steepest-descent-rate.png" alt="Semilog plot of relative error versus iteration: for kappa 10 the error falls below 1e-8 in about 90 iterations; for kappa 100 it is still near 1e-3 after 400 iterations.">
+      <figcaption>Relative error in the $A$-norm for $\kappa=10$ and $\kappa=100$. The slopes are exactly $\log_{10}\frac{\kappa-1}{\kappa+1}$ per step.</figcaption>
+    </figure>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> the condition number from Weeks 2–6 returns with a new meaning. There, ill-conditioning made answers inaccurate; here it makes the optimizer slow. A badly scaled problem (one variable in meters, another in nanometers) can make steepest descent useless even though the minimum is perfectly well defined.
+    </div>
+
+    <h2>4. Fixed step sizes</h2>
+    <p>Line searches cost extra function evaluations, so many applications fix $\alpha$. For the quadratic, the error obeys $\mathbf e_{k+1}=(I-\alpha A)\mathbf e_k$, and each eigencomponent is multiplied by $1-\alpha\lambda_i$. Hence</p>
+    $$\text{stable}\iff 0\lt\alpha\lt\frac{2}{\lambda_{\max}},\qquad \text{best fixed }\alpha=\frac{2}{\lambda_{\min}+\lambda_{\max}}\ \Rightarrow\ \text{factor }\frac{\kappa-1}{\kappa+1}.$$
+    <p>For $A=\operatorname{diag}(1,10)$ the limit is $\alpha\lt0.2$ and the best value is $2/11$. After 50 steps from $(10,1)$: $\alpha=0.05$ leaves $\|\mathbf x\|=0.77$ (too timid: the $\lambda=1$ component barely moves); $\alpha=2/11$ gives $4.4\times10^{-4}$; $\alpha=0.21$ gives $117$ (diverged: $|1-0.21\cdot10|=1.1\gt1$).</p>
+    <p>In practice $\lambda_{\max}$ is estimated with a few steps of power iteration (Nov 10). In machine learning $\alpha$ is called the <strong>learning rate</strong>, and "the loss blew up" usually means $\alpha\gt2/\lambda_{\max}$ somewhere.</p>
+
+    <h2>5. Remedies for slow convergence</h2>
+    <ul>
+      <li><strong>Rescale the variables.</strong> If $A$ is diagonal, the substitution $\tilde x_i=\sqrt{a_{ii}}\,x_i$ makes $\kappa=1$ and steepest descent converges in one step. Standardizing data features (subtract the mean, divide by the standard deviation) is the everyday version.</li>
+      <li><strong>Remember past steps.</strong> The <em>conjugate gradient</em> method chooses each direction $A$-orthogonal to the previous ones, solves an $n\times n$ SPD quadratic in at most $n$ steps in exact arithmetic, and has rate about $(\sqrt\kappa-1)/(\sqrt\kappa+1)$. <em>Momentum</em> methods (heavy ball, Nesterov, Adam) are cheaper relatives used in deep learning.</li>
+      <li><strong>Use curvature.</strong> Newton and quasi-Newton methods (Nov 3) remove the dependence on $\kappa$ near the minimum, at higher cost per step.</li>
+    </ul>
+    <div class="example-box">
+      <span class="label">Nonquadratic example: Rosenbrock's function again</span>
+      <p>From $(-1.2,1)$, steepest descent with a backtracking line search needs <strong>8,768 iterations</strong> to get within $10^{-4}$ of $(1,1)$. Damped Newton needed 22 (Nov 3). The Hessian at the minimum has $\kappa\approx2500$, and the valley is curved, so the gradient points almost straight across the valley rather than along it.</p>
+    </div>
+
+    <h2>6. Why it still matters: training neural networks</h2>
+    <p>For a model with $P=10^9$ parameters, Newton's method would need a $10^9\times10^9$ Hessian. Steepest descent needs only the gradient, which backpropagation computes for the cost of a few function evaluations (Nov 17). Modern training uses <strong>stochastic</strong> gradient descent: the gradient is estimated from a random minibatch of the data, giving many cheap, noisy steps. The step-size rule $\alpha\lt2/\lambda_{\max}$, the role of $\kappa$, and the benefits of normalization and momentum all carry over directly.</p>
+
+    <h2>Minimal code</h2>
+<pre><code>function x = steepest_descent(f, grad, x, tol, maxit)
+  for k = 1:maxit
+    g = grad(x);
+    if norm(g) < tol, break; end
+    a = 1;                                   % backtracking (Armijo)
+    while f(x - a*g) > f(x) - 1e-4*a*(g'*g)
+      a = a/2;
+    end
+    x = x - a*g;
+  end
+end</code></pre>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool for a gradient-descent solver for $f=\tfrac12\mathbf x^TA\mathbf x-\mathbf b^T\mathbf x$ with a random SPD matrix of condition number $10^3$. Before running it, predict the number of iterations needed for six digits using $1.15\,\kappa$ iterations per digit. Then ask it to precondition by the diagonal of $A$ and to switch to conjugate gradients (<code>pcg</code>, <code>scipy.sparse.linalg.cg</code>). Compare the counts with your prediction.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>$-\nabla f$ is the locally steepest direction; each step costs one gradient.</li>
+      <li>With exact line search, successive steps are orthogonal, producing a zigzag.</li>
+      <li>On a quadratic, the error shrinks by $(\kappa-1)/(\kappa+1)$ per step: conditioning controls speed.</li>
+      <li>A fixed step must satisfy $\alpha\lt2/\lambda_{\max}$; the best one is $2/(\lambda_{\min}+\lambda_{\max})$.</li>
+      <li>Scaling, momentum, conjugate gradients and Newton-type methods all attack the $\kappa$ dependence; stochastic gradient descent is how neural networks are trained.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Section 6.5 (steepest descent, Newton, quasi-Newton, conjugate gradient methods). J. R. Shewchuk, <em>An Introduction to the Conjugate Gradient Method Without the Agonizing Pain</em> (1994), Sections 6–8. Nocedal and Wright, <em>Numerical Optimization</em>, Section 3.3.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-15.html">← Previous lecture</a>
+    <a href="lecture-17.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

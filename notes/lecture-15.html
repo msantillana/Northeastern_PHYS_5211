@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 15: Optimization: Line Search, Newton's Method & the Nelder–Mead Simplex Method — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 15 — Optimization: Line Search, Newton&rsquo;s Method &amp;amp; the Nelder–Mead Simplex Method</h1>
+    <p class="meta">Tuesday, Nov 3 · Optimization</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>State optimality conditions and see minimization as root finding for the gradient.</li>
+      <li>Minimize a one-dimensional function by golden-section search and by Newton's method.</li>
+      <li>Use a line search to make a descent method robust, including the backtracking (Armijo) rule.</li>
+      <li>Apply Newton's method in $n$ dimensions: one linear solve with the Hessian per step.</li>
+      <li>Run the derivative-free Nelder–Mead simplex method and know when it is appropriate.</li>
+    </ul>
+
+    <h2>1. From root finding to optimization</h2>
+    <p>We want $\min_{\mathbf x\in\mathbb R^n} f(\mathbf x)$ for a smooth objective $f$. At an interior minimizer,</p>
+    $$\nabla f(\mathbf x^*)=0\quad(\text{first order}),\qquad H_f(\mathbf x^*)\ \text{positive semidefinite}\quad(\text{second order}),$$
+    <p>where $H_f$ is the Hessian, $(H_f)_{ij}=\partial^2f/\partial x_i\partial x_j$. If $\nabla f=0$ and $H_f$ is positive definite, the point is a strict local minimum. So minimizing $f$ means solving the nonlinear system $\nabla f(\mathbf x)=0$, the Oct 27–29 problem, plus a check that we found a minimum rather than a maximum or saddle point.</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> optimization is easier to state but its solutions are less sharply determined. Near a minimum $f(\mathbf x^*+\boldsymbol\delta)-f(\mathbf x^*)\approx\tfrac12\boldsymbol\delta^TH\boldsymbol\delta$, so a change of $\varepsilon_{\text{mach}}$ in $f$ corresponds to a change of order $\sqrt{\varepsilon_{\text{mach}}}\approx10^{-8}$ in $\mathbf x$. Comparing function values alone gives only about half the digits.
+    </div>
+
+    <h2>2. One dimension</h2>
+    <h3>Golden-section search</h3>
+    <p>If $f$ is <strong>unimodal</strong> on $[a,b]$ (one minimum, decreasing then increasing), comparing two interior values tells us which subinterval contains the minimum. Placing the points at fractions $1-\tau$ and $\tau$ of the interval, with $\tau=(\sqrt5-1)/2\approx0.618$, lets each new step reuse one old point, so every iteration costs one function evaluation and shrinks the interval by $0.618$: linear convergence, guaranteed, like bisection.</p>
+    <h3>Newton's method for minimization</h3>
+    <p>Fit a parabola at $x_k$ using $f'(x_k)$ and $f''(x_k)$ and jump to its vertex, which is Newton's method applied to $f'=0$:</p>
+    $$x_{k+1}=x_k-\frac{f'(x_k)}{f''(x_k)} .$$
+    <div class="example-box">
+      <span class="label">Worked example: $f(x)=0.5-x\,e^{-x^2}$</span>
+      <p>The minimizer is $x^*=1/\sqrt2\approx0.707107$, where $f(x^*)\approx0.0711$.</p>
+      <p><strong>Golden section on $[0,2]$:</strong> interval lengths $2\to1.236\to0.764\to0.472\to0.292\to\cdots$; after 30 iterations the interval $[0.7071064,\,0.7071075]$ has length $1.1\times10^{-6}$.</p>
+      <p><strong>Newton from $x_0=1$:</strong> $1\to0.5\to0.7\to0.7070721\to0.70710678034\to0.70710678118655$, with errors $2.9\times10^{-1}, 2.1\times10^{-1}, 7.1\times10^{-3}, 3.5\times10^{-5}, 8.5\times10^{-10}$, then machine precision.</p>
+    </div>
+    <p>The trade-off is the familiar one: golden section is safe but slow; Newton is fast but needs derivatives and a good start. If $f''(x_k)\le0$, the Newton step heads toward a maximum. Practical 1-D minimizers (Brent's method, <code>fminbnd</code>) combine golden-section safety with parabolic-interpolation speed.</p>
+
+    <h2>3. Line search in $n$ dimensions</h2>
+    <p>Most multidimensional methods choose a search direction $\mathbf p_k$, then a step length $\alpha_k\gt0$:</p>
+    $$\mathbf x_{k+1}=\mathbf x_k+\alpha_k\mathbf p_k,\qquad \nabla f(\mathbf x_k)^T\mathbf p_k\lt0\ \ (\text{a descent direction}).$$
+    <p>Choosing $\alpha_k$ is a one-dimensional problem along the line. An <strong>exact line search</strong> minimizes $\phi(\alpha)=f(\mathbf x_k+\alpha\mathbf p_k)$, for example by golden section. Usually it is cheaper to accept any step that decreases $f$ <em>enough</em>. <strong>Backtracking</strong> starts at $\alpha=1$ and halves until the Armijo condition holds:</p>
+    $$f(\mathbf x_k+\alpha\mathbf p_k)\le f(\mathbf x_k)+c\,\alpha\,\nabla f(\mathbf x_k)^T\mathbf p_k,\qquad c\approx10^{-4}.$$
+    <p>The condition rules out steps that barely decrease $f$; starting from $\alpha=1$ ensures that Newton's full step is used whenever it works.</p>
+
+    <h2>4. Newton's method in $n$ dimensions</h2>
+    <p>Approximate $f$ near $\mathbf x_k$ by its quadratic Taylor model and minimize the model:</p>
+    $$f(\mathbf x_k+\mathbf s)\approx f(\mathbf x_k)+\nabla f^T\mathbf s+\tfrac12\mathbf s^TH_f\,\mathbf s\quad\Longrightarrow\quad H_f(\mathbf x_k)\,\mathbf s_k=-\nabla f(\mathbf x_k).$$
+    <p>This is Newton's method for $\nabla f=0$, with the Hessian as the Jacobian of the gradient. Each step is a symmetric linear solve (Cholesky when $H_f$ is positive definite), so Weeks 3–6 are again the inner loop. Near a minimum with positive definite Hessian it converges quadratically. Far away, the Hessian may be indefinite, and the step may point uphill; adding a line search (<strong>damped Newton</strong>) and modifying an indefinite Hessian make it robust.</p>
+    <div class="example-box">
+      <span class="label">Worked example: Rosenbrock's function from $(-1.2,\,1)$</span>
+      $$f(x,y)=(1-x)^2+100\,(y-x^2)^2,\qquad \mathbf x^*=(1,1),\ f(\mathbf x^*)=0 .$$
+      <p>The minimum lies at the end of a long, curved, narrow valley; at $(1,1)$ the Hessian has eigenvalues $0.40$ and $1001.6$, condition number about 2500.</p>
+      <ul>
+        <li><strong>Pure Newton</strong> (always $\alpha=1$) gets lucky: $f$ jumps from $24.2$ to $4.73$ and then up to $1412$ at $(0.763,-3.175)$, yet the iteration lands on $(1,1)$ to machine precision after 6 steps.</li>
+        <li><strong>Damped Newton</strong> with backtracking never lets $f$ increase. Four times it shortens the step (to $\tfrac18,\tfrac14,\tfrac12,\tfrac12$ of the Newton step) because the full step would increase $f$. It follows the curved valley floor and, once near $(1,1)$, converges quadratically: 22 iterations in all.</li>
+      </ul>
+      <p>Pure Newton's success here is an accident of this function. In general an uphill step can send the iteration far away; damped Newton trades a few extra iterations for reliability.</p>
+    </div>
+
+    <h3>The cost of Newton</h3>
+    <p>Each step needs the gradient ($n$ entries), the Hessian ($n(n+1)/2$ distinct entries), and an $O(n^3)$ solve. That is cheap for $n=2$ and impossible for a neural network with $10^9$ parameters (Nov 17). <strong>Quasi-Newton</strong> methods such as BFGS build an approximate Hessian from successive gradients and converge superlinearly; they are the default in <code>scipy.optimize.minimize</code> and <code>fminunc</code>.</p>
+
+    <h2>5. Nelder–Mead: optimization without derivatives</h2>
+    <p>When derivatives are unavailable or $f$ is noisy (an experiment, a simulation with a black-box output), the Nelder–Mead method (1965) needs only function values. It keeps a <strong>simplex</strong> of $n+1$ points (a triangle in 2-D), sorts them so $f(\mathbf x_1)\le\dots\le f(\mathbf x_{n+1})$, and replaces the worst vertex using the centroid $\bar{\mathbf x}$ of the others:</p>
+    <div class="table-scroll"><table>
+      <tr><th>Move</th><th>Trial point</th><th>When it is used</th></tr>
+      <tr><td>Reflect</td><td>$\mathbf x_r=\bar{\mathbf x}+(\bar{\mathbf x}-\mathbf x_{n+1})$</td><td>Default: flip the worst point through the opposite face.</td></tr>
+      <tr><td>Expand</td><td>$\mathbf x_e=\bar{\mathbf x}+2(\bar{\mathbf x}-\mathbf x_{n+1})$</td><td>The reflection is the best point so far: go further.</td></tr>
+      <tr><td>Contract</td><td>$\mathbf x_c=\bar{\mathbf x}\pm\tfrac12(\bar{\mathbf x}-\mathbf x_{n+1})$</td><td>The reflection is no better than the second-worst point.</td></tr>
+      <tr><td>Shrink</td><td>$\mathbf x_i\leftarrow\mathbf x_1+\tfrac12(\mathbf x_i-\mathbf x_1)$</td><td>Contraction failed: pull every vertex toward the best one.</td></tr>
+    </table></div>
+    <p>The simplex stretches along valleys, turns corners, and shrinks around a minimum. On Rosenbrock from $(-1.2,1)$, SciPy's implementation reaches $(1,1)$ to about $10^{-8}$ in 116 iterations and about 220 function evaluations, with no derivatives at all.</p>
+    <figure>
+      <img src="../assets/img/rosenbrock-newton-neldermead.png" alt="Contour plot of Rosenbrock's banana-shaped valley. Damped Newton and the Nelder-Mead best vertex both follow the curved valley floor from (-1.2, 1) to the minimum at (1, 1); Newton uses 22 iterations and Nelder-Mead 116.">
+      <figcaption>Rosenbrock's function (log-spaced contours). Both methods follow the curved valley floor from $(-1.2,1)$ to $(1,1)$: damped Newton in 22 iterations, Nelder–Mead (best vertex shown) in 116.</figcaption>
+    </figure>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> Nelder–Mead has no general convergence guarantee; McKinnon (1998) gave a smooth convex function in 2-D on which it converges to a non-stationary point. It also slows badly as the dimension grows. Use it for small, noisy, or non-smooth problems ($n\lesssim10$), and restart it from the returned point to check the answer.
+    </div>
+
+    <h2>6. Choosing a method</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Method</th><th>Needs</th><th>Convergence</th><th>Typical use</th></tr>
+      <tr><td>Golden section</td><td>$f$, a bracket, unimodality</td><td>Linear, factor 0.618</td><td>1-D, line searches</td></tr>
+      <tr><td>Nelder–Mead</td><td>$f$ only</td><td>No guarantee; often slow</td><td>Small, noisy, black-box problems</td></tr>
+      <tr><td>Steepest descent</td><td>$\nabla f$</td><td>Linear, depends on $\kappa$</td><td>Huge $n$ (Nov 5, neural networks)</td></tr>
+      <tr><td>Quasi-Newton (BFGS)</td><td>$\nabla f$</td><td>Superlinear</td><td>Moderate $n$, smooth $f$</td></tr>
+      <tr><td>Newton</td><td>$\nabla f$, $H_f$</td><td>Quadratic (locally)</td><td>Small to moderate $n$, cheap Hessians</td></tr>
+    </table></div>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool to minimize Rosenbrock's function with <code>scipy.optimize.minimize</code> using Nelder–Mead, BFGS and Newton-CG. Before running, predict the ranking by number of function evaluations. Then ask the tool to report <code>nfev</code>, <code>njev</code>, <code>nhev</code>: are the comparisons fair when one method uses gradients and another does not? Try starting Nelder–Mead from $(-1.2,1)$ in 10 dimensions (the extended Rosenbrock function) and see what happens.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>A smooth minimum satisfies $\nabla f=0$ with a positive semidefinite Hessian; minimization is root finding for the gradient.</li>
+      <li>Golden section is the bisection of 1-D minimization; Newton uses $f''$ and converges quadratically.</li>
+      <li>Line searches with a sufficient-decrease test make descent methods robust.</li>
+      <li>Newton in $n$ dimensions solves $H\mathbf s=-\nabla f$ each step: fast but expensive; damping keeps it safe.</li>
+      <li>Nelder–Mead needs only function values; useful for small black-box problems, but without guarantees.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Chapter 6 (optimality conditions, golden-section search, Newton's method, Nelder–Mead, line searches, quasi-Newton methods). Nocedal and Wright, <em>Numerical Optimization</em>, Chapters 3 and 6. MATLAB: <code>fminbnd</code>, <code>fminsearch</code> (Nelder–Mead), <code>fminunc</code>.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-14.html">← Previous lecture</a>
+    <a href="lecture-16.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

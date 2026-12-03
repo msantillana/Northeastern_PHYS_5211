@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 14: Newton's Method: Convergence Conditions — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 14 — Newton&rsquo;s Method: Convergence Conditions</h1>
+    <p class="meta">Thursday, Oct 29 · Nonlinear Equations</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Derive the error recursion for Newton's method and read off quadratic convergence.</li>
+      <li>State sufficient conditions for local convergence, and estimate how close the starting point must be.</li>
+      <li>View Newton's method as a fixed-point iteration and connect convergence to $|g'(x^*)|$.</li>
+      <li>Recognize the ways Newton fails: multiple roots, poor starting points, cycles, and zero derivatives.</li>
+      <li>Choose sensible stopping criteria.</li>
+    </ul>
+
+    <h2>1. Where quadratic convergence comes from</h2>
+    <p>On Oct 27 we wrote Newton's method as "replace $f$ by its tangent line and solve": $x_{k+1}=x_k-f(x_k)/f'(x_k)$. To see how fast it converges, expand $f$ about the current iterate and evaluate at the root $x^*$:</p>
+    $$0=f(x^*)=f(x_k)+f'(x_k)(x^*-x_k)+\tfrac12 f''(\xi_k)(x^*-x_k)^2 .$$
+    <p>Divide by $f'(x_k)$ and use the Newton update. With $e_k=x_k-x^*$,</p>
+    $$e_{k+1}=\frac{f''(\xi_k)}{2f'(x_k)}\,e_k^2\qquad\Longrightarrow\qquad \lim_{k\to\infty}\frac{|e_{k+1}|}{|e_k|^2}=\left|\frac{f''(x^*)}{2f'(x^*)}\right| .$$
+    <p>The new error is proportional to the <em>square</em> of the old one. Once the error is small, the number of correct digits roughly doubles every step.</p>
+    <div class="example-box">
+      <span class="label">Worked example: $f(x)=x^2-2$ from $x_0=1$</span>
+      <p>Here $f''/(2f')=1/(2x)$, so the predicted limit is $1/(2\sqrt2)\approx0.3536$.</p>
+      <div class="table-scroll"><table>
+        <tr><th>$k$</th><th>$x_k$</th><th>$|e_k|$</th><th>$|e_{k+1}|/|e_k|^2$</th></tr>
+        <tr><td>0</td><td>1</td><td>$4.1\times10^{-1}$</td><td>0.500</td></tr>
+        <tr><td>1</td><td>1.5</td><td>$8.6\times10^{-2}$</td><td>0.333</td></tr>
+        <tr><td>2</td><td>1.416666…</td><td>$2.5\times10^{-3}$</td><td>0.353</td></tr>
+        <tr><td>3</td><td>1.4142157</td><td>$2.1\times10^{-6}$</td><td>0.3535</td></tr>
+        <tr><td>4</td><td>1.41421356237469</td><td>$1.6\times10^{-12}$</td><td>—</td></tr>
+        <tr><td>5</td><td>1.41421356237310</td><td>0 (to double precision)</td><td>—</td></tr>
+      </table></div>
+      <p>The ratio settles at the predicted 0.3536. Measuring this ratio is a reliable way to confirm that a Newton code is implemented correctly.</p>
+    </div>
+
+    <h2>2. Convergence conditions</h2>
+    <p><strong>Local convergence theorem.</strong> Suppose $f$ is twice continuously differentiable near a root $x^*$ and $f'(x^*)\neq0$ (a <em>simple</em> root). Then there is a $\delta\gt0$ such that for every $x_0$ with $|x_0-x^*|\lt\delta$, Newton's iterates stay in that interval and converge to $x^*$ quadratically.</p>
+    <p>The error recursion also says how close is close enough. If on an interval $I$ around $x^*$ we have $|f''|\le K$ and $|f'|\ge m\gt0$, set $M=K/(2m)$. Then $|e_{k+1}|\le M|e_k|^2$, so</p>
+    $$M|e_0|\lt1\quad\Longrightarrow\quad |e_k|\le\frac1M\bigl(M|e_0|\bigr)^{2^k}\longrightarrow0 .$$
+    <p>Three ingredients matter: the derivative stays away from zero, the curvature is bounded, and the start is close compared with $2|f'|/|f''|$. Strongly curved functions with small slopes need very good starting guesses.</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> the theorem is local. It guarantees convergence <em>if</em> you start close enough, but it does not tell you how to get close. In practice, bracketing (bisection), damping, or a continuation from an easier problem supplies the starting point.
+    </div>
+
+    <h3>The fixed-point view</h3>
+    <p>Many iterations have the form $x_{k+1}=g(x_k)$. If $g$ maps an interval into itself and $|g'(x)|\le L\lt1$ there (a <strong>contraction</strong>), the iteration converges to the unique fixed point, and near it the error shrinks by about $|g'(x^*)|$ per step: linear convergence. Example: $x_{k+1}=\cos x_k$ converges to $0.739085$ with $|g'(x^*)|=\sin(0.739085)\approx0.674$, so each step gains only about 0.17 decimal digits.</p>
+    <p>Newton's method is the fixed-point iteration with $g(x)=x-f(x)/f'(x)$. Differentiating,</p>
+    $$g'(x)=\frac{f(x)\,f''(x)}{f'(x)^2}\qquad\Longrightarrow\qquad g'(x^*)=0\ \text{ at a simple root}.$$
+    <p>A vanishing derivative of $g$ is exactly what turns linear convergence into quadratic convergence. In general, if $g'(x^*)=\dots=g^{(p-1)}(x^*)=0$, the convergence has order $p$.</p>
+
+    <h2>3. When the conditions fail</h2>
+    <h3>Multiple roots: $f'(x^*)=0$</h3>
+    <p>At a root of multiplicity $m$, $f(x)\approx c(x-x^*)^m$ and $g'(x^*)=1-1/m$. Newton still converges, but only linearly with constant $C=1-1/m$ ($\tfrac12$ for a double root). If $m$ is known, the modified step $x_{k+1}=x_k-m\,f(x_k)/f'(x_k)$ restores quadratic convergence.</p>
+    <figure>
+      <img src="../assets/img/newton-root-multiplicity.png" alt="Semilog plot of error versus iteration. Newton on x squared minus 2 and the modified Newton step on a double root both reach machine precision in about five iterations; plain Newton on the double root halves the error each step and is still near 1e-7 after 24 iterations.">
+      <figcaption>Newton from $x_0=2$ on $f(x)=(x-1)^2(x+2)$, which has a double root at 1: the plain step halves the error each iteration (rust curve is the simple root $\sqrt2$ for comparison). The modified step $x-2f/f'$ is quadratic again: errors $1,\ 0.11,\ 1.9\times10^{-3},\ 6.3\times10^{-7},\ 6.7\times10^{-14}$.</figcaption>
+    </figure>
+    <p>A multiple root is also ill conditioned (Oct 27): near it $f$ is flat, so rounding in $f$ moves the computed root a lot. Expect only about half the digits for a double root.</p>
+
+    <h3>Starting too far away</h3>
+    <p>For $f(x)=\arctan x$ (root 0), the tangent lines are nearly flat far from the origin and throw the next iterate to the other side. There is a critical value $x_c\approx1.3917$, the solution of $2x=(1+x^2)\arctan x$, at which Newton bounces between $\pm x_c$ forever.</p>
+    <figure>
+      <img src="../assets/img/newton-arctan.png" alt="Two panels showing Newton tangent steps on arctan x. From 1.3 the steps alternate sides but shrink toward zero; from 1.5 they alternate sides and grow.">
+      <figcaption>Newton on $\arctan x$. From $x_0=1.3$: $1.3\to-1.16\to0.86\to-0.37\to0.034\to0$. From $x_0=1.5$: $1.5\to-1.69\to2.32\to-5.11\to32.3\to-1575$.</figcaption>
+    </figure>
+
+    <h3>Cycles and zero derivatives</h3>
+    <ul>
+      <li>For $f(x)=x^3-2x+2$ from $x_0=0$, Newton cycles exactly: $0\to1\to0\to1\to\cdots$, although a real root exists near $-1.77$.</li>
+      <li>If $f'(x_k)=0$ the step is undefined; if $f'(x_k)$ is tiny, the step is huge. Robust codes check for this.</li>
+    </ul>
+
+    <h2>4. Safeguards and stopping criteria</h2>
+    <ul>
+      <li><strong>Hybrid methods:</strong> keep a bracket $[a,b]$ with a sign change; take the Newton step if it lands inside the bracket and reduces $|f|$, otherwise bisect. Brent's method (<code>fzero</code>, <code>scipy.optimize.brentq</code>) is the derivative-free version.</li>
+      <li><strong>Damping:</strong> take $x_{k+1}=x_k+\alpha s_k$ with $\alpha\le1$ chosen so that $|f|$ decreases. This is the line-search idea we develop for optimization on Nov 3.</li>
+      <li><strong>Stopping:</strong> combine a step test $|x_{k+1}-x_k|\le\text{tol}_x(1+|x_k|)$, a residual test $|f(x_k)|\le\text{tol}_f$, and a maximum iteration count. For a simple root and quadratic convergence, the step $|x_{k+1}-x_k|$ is an excellent estimate of the error in $x_k$.</li>
+    </ul>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> a small residual does not imply a small error when $f'(x^*)$ is small (flat function), and a small step does not imply a small residual when convergence is slow. Asking for $|f|\lt10^{-20}$ in double precision may never succeed because of rounding.
+    </div>
+
+    <h2>5. In $n$ dimensions</h2>
+    <p>For $F(\mathbf x)=0$, the Newton step solves $J(\mathbf x_k)\mathbf s_k=-F(\mathbf x_k)$ (Oct 27). The same theory holds with norms: if $J$ is Lipschitz continuous near $\mathbf x^*$ and $J(\mathbf x^*)$ is nonsingular, Newton converges quadratically from close enough starting points, and</p>
+    $$\|\mathbf e_{k+1}\|\le \tfrac{\gamma}{2}\,\|J(\mathbf x^*)^{-1}\|\,\|\mathbf e_k\|^2$$
+    <p>approximately, where $\gamma$ is the Lipschitz constant. The role of $1/|f'(x^*)|$ is played by $\|J^{-1}\|$, so an ill-conditioned Jacobian shrinks the region of fast convergence. The Kantorovich theorem gives conditions checkable at $\mathbf x_0$ that guarantee a root exists nearby and Newton converges to it.</p>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool to write Newton's method and run it on $\arctan x$ from $x_0=1.39$ and $1.40$. Predict the outcome first using $x_c\approx1.3917$. Then ask it for a "robust" root finder and check what safeguards it actually added: a bracket, damping, a derivative check, sensible stopping tests? Finally, run its code on $(x-1)^2(x+2)$ and verify that you see linear convergence with ratio $\tfrac12$.</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Newton's error obeys $e_{k+1}\approx\frac{f''(x^*)}{2f'(x^*)}e_k^2$: quadratic convergence at simple roots.</li>
+      <li>Sufficient conditions: $f\in C^2$, $f'(x^*)\neq0$, and a starting point within about $2|f'|/|f''|$ of the root.</li>
+      <li>As a fixed-point iteration, Newton has $g'(x^*)=0$; contractions with $g'(x^*)\neq0$ converge only linearly.</li>
+      <li>Multiple roots give linear convergence; poor starts give divergence or cycles. Safeguard with brackets or damping.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Sections 5.4–5.5 (convergence rates, fixed-point iteration, Newton’s method, safeguarded methods) and 5.6 (systems). SciPy: <code>scipy.optimize.newton</code>, <code>brentq</code>; MATLAB: <code>fzero</code>, <code>fsolve</code>.</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-13.html">← Previous lecture</a>
+    <a href="lecture-15.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 17: Computing Eigenvalues: Power Iteration, Markov Matrices, the Leontief Model & PageRank — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 17 — Computing Eigenvalues: Power Iteration, Markov Matrices, the Leontief Model &amp;amp; PageRank</h1>
+    <p class="meta">Tuesday, Nov 10 · Eigenvalues</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Explain why eigenvalues are not computed from the characteristic polynomial.</li>
+      <li>Run power iteration, estimate the eigenvalue with the Rayleigh quotient, and predict the convergence rate $|\lambda_2/\lambda_1|$.</li>
+      <li>Use inverse and shifted iteration to find other eigenvalues.</li>
+      <li>Recognize Markov (stochastic) matrices and compute their steady state.</li>
+      <li>Set up the Leontief input–output model and Google's PageRank as linear-algebra problems.</li>
+    </ul>
+
+    <h2>1. The eigenvalue problem</h2>
+    $$A\mathbf v=\lambda\mathbf v,\qquad \mathbf v\neq0 .$$
+    <p>Eigenvectors are the directions that $A$ only stretches; eigenvalues are the stretch factors. They describe the long-time behavior of anything that applies the same matrix repeatedly: time stepping (the amplification factors of the heat equation, Sept 29), Markov chains, population models, iterative solvers, and the gradient products in deep networks (Nov 19).</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> the textbook route, finding the roots of $\det(A-\lambda I)=0$, is a poor numerical method. Forming the polynomial costs work, its roots can be extremely sensitive to rounding in the coefficients (Wilkinson's polynomial), and for $n\ge5$ there is no formula for them anyway (Abel–Ruffini). Every eigenvalue algorithm is therefore iterative. In practice it goes the other way: MATLAB's <code>roots</code> computes polynomial roots as eigenvalues of a companion matrix.
+    </div>
+
+    <h2>2. Power iteration</h2>
+    <p>Write the starting vector in the eigenvector basis, $\mathbf x_0=\sum_ic_i\mathbf v_i$, with $|\lambda_1|\gt|\lambda_2|\ge\dots$. Then</p>
+    $$A^k\mathbf x_0=\lambda_1^k\Bigl[c_1\mathbf v_1+\sum_{i\ge2}c_i\Bigl(\frac{\lambda_i}{\lambda_1}\Bigr)^k\mathbf v_i\Bigr].$$
+    <p>Every other component dies geometrically, so repeated multiplication turns any $\mathbf x_0$ with $c_1\neq0$ toward the dominant eigenvector. Normalize at each step to avoid overflow or underflow:</p>
+    $$\mathbf y_k=A\mathbf x_{k-1},\qquad \mathbf x_k=\mathbf y_k/\|\mathbf y_k\|,\qquad \lambda^{(k)}=\frac{\mathbf x_k^TA\mathbf x_k}{\mathbf x_k^T\mathbf x_k}\ \ (\text{Rayleigh quotient}).$$
+    <p>The eigenvector error shrinks by $|\lambda_2/\lambda_1|$ per step. For a symmetric matrix the Rayleigh quotient is even better, with error proportional to $|\lambda_2/\lambda_1|^{2k}$.</p>
+    <div class="example-box">
+      <span class="label">Worked example: $A=\begin{pmatrix}2&1\\1&2\end{pmatrix}$, eigenvalues 3 and 1</span>
+      <p>From $\mathbf x_0=(1,0)$, scaling so the largest entry is 1:</p>
+      <div class="table-scroll"><table>
+        <tr><th>$k$</th><td>0</td><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
+        <tr><th>$\mathbf x_k$</th><td>$(1,0)$</td><td>$(1,0.5)$</td><td>$(1,0.8)$</td><td>$(1,0.9286)$</td><td>$(1,0.9756)$</td><td>$(1,0.9918)$</td></tr>
+        <tr><th>Rayleigh quotient</th><td>2</td><td>2.8</td><td>2.9756</td><td>2.99726</td><td>2.999695</td><td>2.999966</td></tr>
+      </table></div>
+      <p>The direction approaches $(1,1)/\sqrt2$ with error shrinking by about $\tfrac13=|\lambda_2/\lambda_1|$ per step; the eigenvalue error $3-\lambda^{(k)}$ shrinks by about $\tfrac19$.</p>
+    </div>
+    <p>Power iteration needs only matrix–vector products, so it works for huge sparse matrices that are never stored densely. Its weaknesses: it finds only the dominant eigenvalue, it is slow when $|\lambda_2|\approx|\lambda_1|$, and it fails if two eigenvalues have the same modulus (e.g. $\pm\lambda$).</p>
+
+    <h3>Getting other eigenvalues: inverse and shifted iteration</h3>
+    <p>$A^{-1}$ has eigenvalues $1/\lambda_i$, so power iteration with $A^{-1}$ (implemented as a solve with an LU factorization computed once) finds the <em>smallest</em> eigenvalue in magnitude. With a shift $\sigma$, $(A-\sigma I)^{-1}$ has dominant eigenvalue $1/(\lambda_j-\sigma)$ for the $\lambda_j$ closest to $\sigma$, with rate $|\lambda_j-\sigma|/|\lambda_\ell-\sigma|$ for the next closest $\lambda_\ell$. A good shift gives very fast convergence; updating the shift with the Rayleigh quotient each step (Rayleigh quotient iteration) converges cubically for symmetric matrices. Library routines (<code>eig</code>) use the <strong>QR algorithm</strong>, which in effect runs these ideas on all eigenvectors at once, at $O(n^3)$ cost.</p>
+
+    <h2>3. Markov matrices</h2>
+    <p>A Markov (column-stochastic) matrix has nonnegative entries and columns summing to 1: entry $P_{ij}$ is the probability of moving from state $j$ to state $i$. If $\mathbf x_k$ holds the probabilities of each state at step $k$, then $\mathbf x_{k+1}=P\mathbf x_k$, which is exactly power iteration.</p>
+    <ul>
+      <li>$\mathbf 1^TP=\mathbf 1^T$, so $\lambda=1$ is always an eigenvalue, and every $|\lambda_i|\le1$.</li>
+      <li>If some power of $P$ has all positive entries (the chain is irreducible and aperiodic), $\lambda=1$ is simple, all other $|\lambda_i|\lt1$, and $\mathbf x_k$ converges to the unique <strong>steady state</strong> $P\mathbf x=\mathbf x$, $\sum x_i=1$, from any starting distribution (Perron–Frobenius).</li>
+    </ul>
+    <div class="example-box">
+      <span class="label">Worked example: sunny or rainy</span>
+      <p>A sunny day is followed by sun with probability 0.9; a rainy day by sun with probability 0.5:</p>
+      $$P=\begin{pmatrix}0.9&0.5\\0.1&0.5\end{pmatrix},\qquad \lambda=1,\ 0.4,\qquad \mathbf x_\infty=\begin{pmatrix}5/6\\1/6\end{pmatrix}.$$
+      <p>Starting from a rainy day, $(0,1)\to(0.5,0.5)\to(0.7,0.3)\to(0.78,0.22)\to(0.812,0.188)\to\cdots$; the distance to $(5/6,1/6)$ shrinks by $|\lambda_2|=0.4$ each day.</p>
+    </div>
+
+    <h2>4. The Leontief input–output model</h2>
+    <p>Wassily Leontief (Nobel Prize in Economics, 1973) described an economy of $n$ sectors by a <strong>consumption matrix</strong> $C$: $C_{ij}$ is the amount of sector $i$'s output needed to produce one unit of sector $j$'s output. To meet an external demand $\mathbf d$, total production $\mathbf x$ must cover both internal consumption and demand:</p>
+    $$\mathbf x=C\mathbf x+\mathbf d\quad\Longleftrightarrow\quad (I-C)\mathbf x=\mathbf d .$$
+    <p>The economy is <em>productive</em> (a nonnegative solution exists for every $\mathbf d\ge0$) when the spectral radius $\rho(C)\lt1$. Then the Neumann series converges:</p>
+    $$\mathbf x=(I-C)^{-1}\mathbf d=\mathbf d+C\mathbf d+C^2\mathbf d+\cdots,$$
+    <p>which has a direct reading: produce the demand, plus what is needed to produce it, plus what is needed for that, and so on. Its terms shrink like $\rho(C)^k$, the same geometric behavior as power iteration.</p>
+    <div class="example-box">
+      <span class="label">Worked example: two sectors</span>
+      $$C=\begin{pmatrix}0.2&0.3\\0.4&0.1\end{pmatrix},\quad \mathbf d=\begin{pmatrix}100\\50\end{pmatrix}\quad\Longrightarrow\quad \mathbf x=\begin{pmatrix}175\\133.3\end{pmatrix}.$$
+      <p>Here $\rho(C)=0.5$ (eigenvalues $0.5$ and $-0.2$), so the series converges, and 30 terms reproduce the solve to all printed digits. In practice one solves $(I-C)\mathbf x=\mathbf d$ by LU; the series explains the economics and the eigenvalue condition.</p>
+    </div>
+
+    <h2>5. Google's PageRank</h2>
+    <p>Brin and Page (1998) ranked web pages by imagining a "random surfer" who, at each step, follows a random link on the current page with probability $\alpha$ (typically 0.85), or jumps to a random page with probability $1-\alpha$. With link matrix $P$ ($P_{ij}=1/\text{outdeg}(j)$ if $j$ links to $i$), the surfer's distribution evolves by the Google matrix</p>
+    $$G=\alpha P+\frac{1-\alpha}{n}\,\mathbf 1\mathbf 1^T,\qquad \text{PageRank}=\text{steady state of }G .$$
+    <p>The random jump makes every entry of $G$ positive, so the steady state is unique; and it guarantees $|\lambda_2(G)|\le\alpha$, so power iteration converges at least as fast as $0.85^k$ regardless of the web's structure. Pages with no outgoing links ("dangling nodes") are given uniform columns. For billions of pages, $G$ is never formed: $G\mathbf x=\alpha P\mathbf x+\frac{1-\alpha}{n}(\mathbf 1^T\mathbf x)\mathbf 1$ costs one sparse product.</p>
+    <div class="example-box">
+      <span class="label">Worked example: four pages</span>
+      <p>Links: $1\to2,3$; $2\to3$; $3\to1$; $4\to1,3$. Nobody links to page 4.</p>
+      $$P=\begin{pmatrix}0&0&1&\tfrac12\\ \tfrac12&0&0&0\\ \tfrac12&1&0&\tfrac12\\0&0&0&0\end{pmatrix},\qquad \mathbf x_{\text{PageRank}}\approx\begin{pmatrix}0.380\\0.199\\0.384\\0.0375\end{pmatrix}.$$
+      <p>Page 4 gets only the teleportation share $0.15/4=0.0375$. Page 3 edges out page 1 because it receives links from three pages. Here $|\lambda_2(G)|\approx0.601$, and power iteration from the uniform vector reaches changes below $10^{-10}$ in 45 steps.</p>
+    </div>
+    <figure>
+      <img src="../assets/img/pagerank-example.png" alt="Left: a four-node link graph with node sizes proportional to PageRank, page 1 at 0.380, page 2 at 0.199, page 3 at 0.384, page 4 at 0.037. Right: semilog plot of the change between power iterates, decreasing along a straight line that matches 0.601 to the power k.">
+      <figcaption>The four-page web. Node area is proportional to PageRank (left). The change per power-iteration step decays like $|\lambda_2|^k=0.601^k$ (right).</figcaption>
+    </figure>
+
+    <h2>6. Looking ahead: eigenfaces</h2>
+    <p>The eigenvectors of a data covariance matrix point along the directions in which the data vary most. Applied to images of faces, the leading eigenvectors (the "eigenfaces") form a small basis in which every face can be described by a few coordinates. Computing them stably, via the singular value decomposition, is the topic of Nov 12.</p>
+
+    <h2>AI tool connection</h2>
+    <p>Ask an AI tool to compute PageRank for a small web graph you invent, by power iteration and by <code>eig</code>. Predict the number of iterations to reach $10^{-8}$ from $|\lambda_2|$ before running it. Then check how its code handles a dangling page, whether its matrix is column- or row-stochastic, and whether it normalizes the result to sum to 1. Try $\alpha=0.99$: what happens to the iteration count, and why?</p>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Eigenvalues are computed iteratively, never from the characteristic polynomial.</li>
+      <li>Power iteration converges to the dominant eigenvector at rate $|\lambda_2/\lambda_1|$, using only matrix–vector products.</li>
+      <li>Inverse and shifted iteration find other eigenvalues; library <code>eig</code> uses the QR algorithm.</li>
+      <li>Markov matrices have eigenvalue 1; their steady state is found by power iteration.</li>
+      <li>Leontief's model is the linear system $(I-C)\mathbf x=\mathbf d$, productive when $\rho(C)\lt1$; PageRank is the steady state of the Google matrix, with convergence rate at most $\alpha$.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Heath, Chapter 4 (eigenvalue problems: power iteration, inverse iteration, Rayleigh quotient iteration, QR algorithm). G. Strang, <em>Introduction to Linear Algebra</em>, Section 10.3 (Markov matrices, the Leontief model). K. Bryan and T. Leise, <span>"The $25,000,000,000 eigenvector: the linear algebra behind Google,"</span> <em>SIAM Review</em> 48 (2006).</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-16.html">← Previous lecture</a>
+    <a href="lecture-18.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

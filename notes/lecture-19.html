@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 19: From Least Squares to Neural Networks: Classification, Logistic Regression & Backpropagation — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 19 — From Least Squares to Neural Networks: Classification, Logistic Regression &amp;amp; Backpropagation</h1>
+    <p class="meta">Tuesday, Nov 17 · Machine Learning</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <p><a href="../slides/2026-11-17-least-squares-to-language-models.pdf">Slides: From least squares to language models (PDF)</a>. This session covers Parts 1–4 (slides 1–45); the Nov 19 session continues from slide 46.</p>
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Build a classifier with backslash: least squares on labels $\pm1$, then read the sign of the fitted value.</li>
+      <li>Explain why squared error is the wrong loss for yes/no labels, and derive cross-entropy from maximum likelihood.</li>
+      <li>Show that least squares, the perceptron, and logistic regression share one gradient, $X^T e$, and differ only in the error signal $e$.</li>
+      <li>Build a two-layer neural network as learned basis functions plus a linear classifier.</li>
+      <li>Compute gradients by backpropagation and check them with finite differences.</li>
+    </ul>
+
+    <h2>1. Classification as least squares</h2>
+    <p>Each sample is a feature vector $x_i\in\mathbb R^d$ with a label $y_i=\pm1$. Put a leading 1 in each row (for the bias), stack the rows into $X$, and solve the same problem as the solar-radiation fit of Oct 8:</p>
+    $$\min_w\ \|Xw-y\|_2^2,\qquad w = X\backslash y,\qquad \text{predict }\operatorname{sign}(w^Tx).$$
+    <p>The boundary $w^Tx=0$ is a line in 2-D (a hyperplane in $d$ dimensions); $(w_1,w_2)$ is perpendicular to it and points toward the $+1$ side, and $s/\|(w_1,w_2)\|$ is the signed distance to the boundary.</p>
+    <div class="example-box">
+      <span class="label">Worked example: six points</span>
+      <p>Blue samples $(1,1),(2,1),(1,2)$ with $y=+1$; orange samples $(3,3),(4,3),(3,4)$ with $y=-1$. The normal equations are</p>
+      $$\begin{pmatrix}6&14&14\\14&40&38\\14&38&40\end{pmatrix}w=\begin{pmatrix}0\\-6\\-6\end{pmatrix},\qquad w=\tfrac{1}{19}(42,-9,-9)\approx(2.21,-0.47,-0.47).$$
+      <p>The boundary is $x_1+x_2=14/3\approx4.67$, halfway between the clouds. All six signs are right, but no score equals its label (scores $1.26, 0.79, 0.79, -0.63, -1.11, -1.11$): that is the least-squares compromise.</p>
+    </div>
+    <div class="warning-banner">
+      <strong>The flaw:</strong> squared error punishes a point for being <em>too right</em>. Add a few orange points far on the correct side and their large residuals drag the boundary toward the blue cloud, misclassifying points that were fine before.
+    </div>
+
+    <h2>2. Logistic regression</h2>
+    <h3>The perceptron: learn only from mistakes</h3>
+    <p>Rosenblatt (1958): start from $w=0$; whenever $y_iw^Tx_i\le0$, update $w\leftarrow w+y_ix_i$. The update raises that sample's signed score by $\|x_i\|^2$. If a separating line exists it stops in finitely many updates, but it finds <em>a</em> separating line, not the best one, it never settles on non-separable data, and it gives no confidence. On the toy data it needs 11 passes (29 updates); after centering the features, one update.</p>
+    <h3>Sigmoid and cross-entropy</h3>
+    <p>Switch to labels $y\in\{0,1\}$ and turn the score into a probability:</p>
+    $$p=\sigma(w^Tx),\qquad \sigma(z)=\frac{1}{1+e^{-z}},\qquad \sigma'(z)=\sigma(z)\bigl(1-\sigma(z)\bigr).$$
+    $$\ell_i=-\bigl[y_i\ln p_i+(1-y_i)\ln(1-p_i)\bigr],\qquad L(w)=\sum_i\ell_i .$$
+    <p>Only one term survives per sample: $\ell_i=-\ln(\text{probability given to the correct class})$. A confident correct answer ($p=0.99$) costs $0.01$; a confident wrong one ($p=0.01$) costs $4.61$.</p>
+    <h3>Where cross-entropy comes from: maximum likelihood</h3>
+    <p>For independent samples the model assigns the observed labels probability $\mathcal L(w)=\prod_i p_i^{y_i}(1-p_i)^{1-y_i}$, and $-\ln\mathcal L(w)$ is exactly the cross-entropy. Taking the logarithm changes nothing about the minimizer, turns a product into a sum of per-sample gradients, and avoids underflow: $0.5^{1075}$ is exactly 0 in double precision, while its logarithm, $-745$, is harmless.</p>
+    <p>Least squares is also maximum likelihood, for data of the form $y=w^Tx+\text{Gaussian noise}$. A 0/1 label is a coin flip, not a measurement plus noise. Each loss is the maximum-likelihood loss for some noise model; choose the one that describes the data.</p>
+    <div class="warning-banner">
+      <strong>Watch out:</strong> on separable data, scaling $w$ up always increases the likelihood ($\mathcal L=0.435, 0.851, 0.993$ for $c=1,2,4$ on the toy data), so there is no finite minimizer. In practice add a penalty $\lambda\|w\|^2$ or stop early.
+    </div>
+
+    <h3>One gradient, three models</h3>
+    <p>By the chain rule, $d\ell/dz=(d\ell/dp)(dp/dz)=p-y$, so</p>
+    $$\nabla L(w)=\sum_i e_i\,x_i=X^Te,\qquad w\leftarrow w-\eta\,X^Te .$$
+    <div class="table-scroll"><table>
+      <tr><th>Model</th><th>Error signal $e_i$</th><th>Orange, score $-8$ (far, correct side)</th><th>Orange, score $+8$ (far, wrong side)</th></tr>
+      <tr><td>Least squares ($y=\pm1$)</td><td>$s_i-y_i$</td><td>$-7$: big push toward the boundary</td><td>9</td></tr>
+      <tr><td>Perceptron ($y=\pm1$)</td><td>0 if correct, $-y_i$ if a mistake</td><td>0</td><td>1</td></tr>
+      <tr><td>Logistic ($y=0,1$)</td><td>$\sigma(s_i)-y_i$</td><td>0.0003: ignored</td><td>1.0</td></tr>
+    </table></div>
+    <p>Remember this as <strong>gradient = (inputs)$^T$ × (prediction − truth)</strong>. Going from least squares to logistic regression changes one line of code, <code>e = X*w - y</code> to <code>e = sigma(X*w) - y</code>. The one real difference: the least-squares gradient is linear in $w$, so $\nabla L=0$ is solved once (the normal equations); the logistic one is nonlinear, so we iterate.</p>
+
+    <h3>Training: steepest descent and Newton</h3>
+    <p>Steepest descent (Nov 5), $w\leftarrow w-\eta\nabla L$, is stable on a quadratic only for $0\lt\eta\lt2/\lambda_{\max}(H)$, and with the best fixed step the error shrinks by about $(\kappa-1)/(\kappa+1)$ per step. Estimate $\lambda_{\max}$ by power iteration (Nov 10) and standardize features to shrink $\kappa$. Newton's method gives</p>
+    $$H=X^TSX,\quad S=\operatorname{diag}\bigl(p_i(1-p_i)\bigr),\qquad (X^TSX)\,\Delta w=X^T(y-p):$$
+    <p>a weighted least-squares problem at every step (iteratively reweighted least squares). It converges quadratically, in 5–10 iterations, but storing and solving with a $P\times P$ Hessian is impossible when $P=10^9$. That is why neural networks use gradient methods.</p>
+    <div class="warning-banner">
+      <strong>Floating-point trap:</strong> the per-sample loss is $\operatorname{softplus}(t)=\ln(1+e^t)$ with $t=\pm z$. Naively, $e^t$ overflows for $t\gt709.8$, and $\sigma(40)$ rounds to exactly 1 so $\ln(1-p)=-\infty$. Use the identity $\ln(1+e^t)=\max(t,0)+\ln(1+e^{-|t|})$, coded as <code>max(t,0) + log1p(exp(-abs(t)))</code>.
+    </div>
+
+    <h2>3. Neural networks</h2>
+    <p>XOR and concentric rings have no straight-line boundary. One fix, familiar from Oct 8–22, is to invent features: with $u=x_1^2$, $v=x_2^2$ a circle becomes the line $u+v=r^2$. But nobody can hand-design features for $10^6$ pixels.</p>
+    <p>A surprising second fix: draw a random $m\times(d+1)$ matrix $A$ with $m\approx500$, form $H=\max(0,XA^T)$, and solve $Hc\approx y$ with backslash. This already separates the rings. It is a neural network whose first layer is random and whose last layer is trained by QR. Training $A$ as well gives a real network:</p>
+    $$h=\varphi(W_1x+b_1),\qquad p=\sigma(w_2^Th+b_2),$$
+    <p>with activation $\varphi$ = ReLU $\max(0,z)$, sigmoid, or tanh. For $d=2$, $m=50$ that is 201 parameters. Without $\varphi$, extra layers collapse to one matrix, $W_2(W_1x+b_1)+b_2=Wx+b$. With ReLU the network is piecewise linear; three ReLU neurons make the linear B-spline hat of Oct 22, $\operatorname{hat}(x)=\operatorname{ReLU}(x+1)-2\operatorname{ReLU}(x)+\operatorname{ReLU}(x-1)$.</p>
+    <p><strong>Neural network = learned features + a linear classifier.</strong> The hidden layer learns a coordinate system in which a line works.</p>
+
+    <h2>4. Backpropagation</h2>
+    <p>Training stacks every weight into $\theta\in\mathbb R^P$ ($P=201$ for the toy network, 79,510 for a 784–100–10 digit reader, $175\times10^9$ for GPT-3) and needs $\nabla L(\theta)$ at every step. The loss is no longer convex, so the answer depends on the starting point.</p>
+    <h3>Option A: finite differences</h3>
+    <p>$\partial L/\partial\theta_j\approx[L(\theta+he_j)-L(\theta)]/h$ costs $P+1$ loss evaluations per gradient, and the error $\approx Ch+\varepsilon|L|/h$ trades truncation against cancellation: best $h\approx\sqrt{\varepsilon}\approx10^{-8}$ (about 8 digits) for forward differences, $h\approx10^{-5}$ (about 10 digits) for centered ones.</p>
+    <h3>Option B: the chain rule, organized</h3>
+    <p>Run the network forward and store every intermediate value; then multiply local derivatives from the loss backward, reusing each $\partial L/\partial(\cdot)$ once.</p>
+    <div class="example-box">
+      <span class="label">Worked example: one neuron</span>
+      <p>$x=2$, $y=1$, $w=0.5$, $b=-1$, $L=(a-y)^2$. Forward: $z=0$, $a=\sigma(0)=0.5$, $L=0.25$. Backward: $\partial L/\partial a=-1$, $\partial L/\partial z=-1\cdot0.25=-0.25$, $\partial L/\partial w=-0.5$, $\partial L/\partial b=-0.25$. One step with $\eta=1$ gives $w=1$, $b=-0.75$, $z=1.25$, $a\approx0.777$, $L\approx0.050$.</p>
+    </div>
+    <p>For the two-layer network with cross-entropy:</p>
+    $$\delta_2=p-y,\quad \nabla w_2=\delta_2h,\quad \delta_1=(w_2\delta_2)\odot\mathbf 1[z_1\gt0],\quad \nabla W_1=\delta_1x^T .$$
+    <p>$\delta_2=p-y$ is the Part 2 result; the ReLU slope passes no error back through inactive neurons; and every weight-matrix gradient is an outer product, (error at its output) × (its input)$^T$. Backpropagation is reverse-mode automatic differentiation (Linnainmaa, 1970; applied to networks by Rumelhart, Hinton and Williams, 1986). It costs about 2–3 loss evaluations whatever $P$ is, and is exact up to rounding; the price is memory for the stored forward pass.</p>
+    <div class="warning-banner">
+      <strong>Always gradient-check:</strong> for a few random indices $j$, compare backprop's $g_j$ with a centered difference $\hat g_j$ ($h\approx10^{-5}$). A relative error $|g_j-\hat g_j|/\max(|g_j|,|\hat g_j|)$ near $10^{-7}$ is correct; near $10^{-3}$ or larger means a bug. Finite differences are too slow to train with but ideal for checking.
+    </div>
+
+    <h2>AI tool connection</h2>
+    <p>Since Week 3 you have solved problems with an AI agent; these two lectures open it up. Ask an AI tool for a logistic-regression trainer and check it against these notes: does it compute the loss with a stable softplus? Does its gradient match a centered finite difference? What step size does it use, and how does that compare with $2/\lambda_{\max}$?</p>
+
+    <h2>Try it in MATLAB</h2>
+    <ul>
+      <li><strong>Linear classifiers.</strong> Classify two Gaussian clouds with backslash, add faraway points, and watch the boundary move. Repeat with logistic regression by steepest descent and by Newton (IRLS); compare iteration counts.</li>
+      <li><strong>Derivatives in floating point.</strong> Differentiate $\exp$ at $x=1$ with forward and centered differences for $h=10^{-1},\dots,10^{-15}$; plot the error on log-log axes and find the best $h$.</li>
+    </ul>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>A least-squares fit can classify, but squared error penalizes points for being too right.</li>
+      <li>Cross-entropy is the maximum-likelihood loss for yes/no labels; its error signal stays in $[-1,1]$ and fades for confident correct points.</li>
+      <li>Gradient = (inputs)$^T$ × (prediction − truth), for every model in these lectures.</li>
+      <li>A neural network learns its own basis functions; without the nonlinearity, depth adds nothing.</li>
+      <li>Backpropagation gives exact gradients for the cost of a few forward passes; check it with finite differences.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">M. Nielsen, <em>Neural Networks and Deep Learning</em> (free online), Chapters 1–2. 3Blue1Brown, video series on neural networks. Hastie, Tibshirani and Friedman, <em>The Elements of Statistical Learning</em>, Section 4.4 (logistic regression and IRLS). Heath, Chapter 6 (optimization: steepest descent, Newton).</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-18.html">← Previous lecture</a>
+    <a href="lecture-20.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>

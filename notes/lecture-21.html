@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture 21: From Bag of Words to Claude: How Language Models Evolved — PHYS 5211</title>
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.css">
+<style>
+  /* Page-local additions: figures, wide math, source credits. Safe to move into css/style.css later. */
+  .note-body figure { margin: 1.5em 0; max-width: 68ch; }
+  .note-body figure img { max-width: 100%; height: auto; display: block; border: 1px solid #e3dfd4; background: #fff; border-radius: 3px; }
+  .note-body figcaption { font-size: 0.88rem; color: #5a5f6b; margin-top: 0.5em; line-height: 1.45; }
+  .note-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+  .note-body .table-scroll { overflow-x: auto; max-width: 100%; }
+  .note-body .sources { font-size: 0.92rem; }
+  .note-body pre { overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<nav class="site-nav">
+  <div class="wrap">
+    <a class="brand" href="../index.html">PHYS 5211</a>
+    <ul>
+      <li><a href="../index.html#schedule">Schedule</a></li>
+      <li><a href="../syllabus.html">Syllabus</a></li>
+      <li><a href="../index.html#resources">Resources</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="note-header">
+  <div class="wrap">
+    <p class="breadcrumb"><a href="../index.html#schedule">← Back to schedule</a></p>
+    <h1>Lecture 21 — From Bag of Words to Claude: How Language Models Evolved</h1>
+    <p class="meta">Tuesday, Nov 24 · Machine Learning</p>
+  </div>
+</header>
+
+<div class="note-body">
+  <div class="wrap">
+
+    <p><a href="../slides/2026-11-24-bag-of-words-to-claude.pdf">Slides: From bag of words to Claude (PDF)</a>. A companion to the Nov 17–19 lectures: seventy years of turning text into vectors and matrices, then fitting them with least squares, likelihood and gradient descent.</p>
+
+    <h2>Objectives</h2>
+    <ul>
+      <li>Represent documents as count vectors, compare them by cosine, and compress them with the SVD (latent semantic analysis).</li>
+      <li>Treat an $n$-gram model as a Markov chain and measure a language model by perplexity.</li>
+      <li>Explain word2vec as logistic regression on word pairs and as a low-rank matrix factorization.</li>
+      <li>Trace why recurrent networks forget, how attention removed the bottleneck, and why decoders (GPT, Claude) won.</li>
+      <li>Describe how a next-token predictor becomes an assistant: fine-tuning, preference training, and the harness around the model.</li>
+    </ul>
+
+    <h2>Roadmap</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Part</th><th>Idea</th><th>Era</th><th>What text becomes</th></tr>
+      <tr><td>1</td><td>Bag of words, TF-IDF, LSA</td><td>1950s–1990</td><td>A vector of word counts</td></tr>
+      <tr><td>2</td><td>$n$-gram models</td><td>1980s–2000s</td><td>A Markov chain over words</td></tr>
+      <tr><td>3</td><td>Word embeddings (word2vec)</td><td>2013</td><td>One learned vector per word</td></tr>
+      <tr><td>4</td><td>Recurrent networks, LSTMs</td><td>1997–2016</td><td>A memory vector updated word by word</td></tr>
+      <tr><td>5</td><td>Transformers</td><td>2017</td><td>Context-dependent vectors from attention</td></tr>
+      <tr><td>6–7</td><td>BERT and GPT</td><td>2018–2020</td><td>Huge pretrained encoders and decoders</td></tr>
+      <tr><td>8–9</td><td>Assistants (Claude, ChatGPT)</td><td>2022–</td><td>A predictor trained on human feedback, inside a harness</td></tr>
+    </table></div>
+
+    <h2>1. Words as counts</h2>
+    <p>Fix a vocabulary and represent each document by how many times each word appears; order is thrown away. Stacking $n$ documents gives the sparse <strong>document–term matrix</strong> $X$ ($n\times V$), and a sentiment classifier is logistic regression exactly as on Nov 17: $p=\sigma(Xw)$, $\nabla L=X^T(p-y)$, one weight per word.</p>
+    <p>Counting cannot see three things: <strong>order</strong> ("dog bites man" vs "man bites dog"), <strong>similar meaning</strong> ("film" and "movie" are different columns), and <strong>context</strong> ("bank" by a river or with an account). Every later generation fixes one of these. A score that adds word weights cannot let "not" flip the word after it.</p>
+    <p><strong>TF-IDF</strong> (Spärck Jones, 1972) downweights words that are everywhere: $\text{tf-idf}=\text{count}\times\ln(N/\mathrm{df}_j)$. Documents are compared by angle, $\cos\theta=a^Tb/(\|a\|\|b\|)$, which ignores length; this was the core of search engines for decades.</p>
+    <h3>Latent semantic analysis: the SVD finds topics</h3>
+    <p>Keep the $k$ largest singular values of the document–term matrix, $X\approx U_k\Sigma_kV_k^T$ with $k\approx$ 100–300 (Deerwester et al., 1990), exactly as with eigenfaces on Nov 12.</p>
+    <div class="example-box">
+      <span class="label">Worked example: six tiny documents</span>
+      <p>Three cinema documents ("movie actor plot", "film actor plot", "movie plot great") and three vehicle documents ("car engine drive", "truck engine wheels", "car wheels drive") give a $6\times10$ matrix with singular values $2.52, 2.39, 1.51, 1.41, 1.00, 0.79$. Keeping $k=2$, "film" $\approx(0.54,0)$ and "movie" $\approx(1.18,0)$ point the same way: cosine 1.00, although the two words never share a document (raw-count cosine 0). The rank-2 matrix even "fills in" film in documents M1–M3.</p>
+    </div>
+    <p>LSA fixes similar meaning but still ignores order and context, and needs thousands of documents for reliable co-occurrence patterns.</p>
+
+    <h2>2. Predicting the next word</h2>
+    <p>An $n$-gram model counts what follows what: $P(\text{next}=b\mid a)=\operatorname{count}(ab)/\operatorname{count}(a)$. A bigram model is a <strong>Markov chain</strong> (Nov 10): a row-stochastic transition matrix, text generation is a random walk, and the eigenvector for eigenvalue 1 gives long-run word frequencies. Scoring a sentence uses the chain rule plus the Markov assumption, e.g. on the corpus "the cat sat . the cat ran . the dog sat ." $P(\text{cat ran .}\mid\text{the})=\tfrac23\cdot\tfrac12\cdot1=\tfrac13$.</p>
+    <p>Naive Bayes is a cousin, not a twin: it keeps one unigram model per class and compares them with Bayes' rule, so it shares the bag-of-words blind spot (it calls "not great" positive). Longer contexts explode combinatorially (a trigram table for $V=50{,}000$ has $1.25\times10^{14}$ entries, mostly never seen), and one unseen pair gives probability 0. Smoothing (add-one, back-off) patches this, but counts still share nothing between similar words.</p>
+    <h3>Perplexity</h3>
+    $$H=-\frac1T\sum_{t=1}^T\ln p(w_t\mid\text{context}),\qquad \text{perplexity}=e^H=\Bigl(\frac{1}{P(\text{test text})}\Bigr)^{1/T}.$$
+    <p>$H$ is the cross-entropy training loss; perplexity is the effective number of equally likely choices (a fair die has perplexity 6; uniform guessing has perplexity $V$). On the toy corpus the raw counts give 1.44 on a training sentence but $\infty$ on the sensible new sentence "the dog ran ."; add-one smoothing gives 3.17 and 4.80, still better than guessing (6).</p>
+
+    <h2>3. Word embeddings</h2>
+    <p>"You shall know a word by the company it keeps" (Firth, 1957). word2vec (Mikolov et al., 2013) gives each word a center vector $v_w$ and a context vector $u_c$ and classifies pairs as real or random:</p>
+    $$P(\text{real}\mid w,c)=\sigma(u_c^Tv_w),\qquad \ell=-\ln\sigma(u_c^Tv_w)-\sum_{k=1}^K\ln\sigma(-u_k^Tv_w).$$
+    <p>This is logistic regression in which both the features and the weights are learned. Real pairs pull vectors together; random negatives push them apart; "cat" and "dog" end up close because both are pulled toward "pet" and "fur". Directions can carry meaning ($v(\text{king})-v(\text{man})+v(\text{woman})\approx v(\text{queen})$), though such analogies work only for some relations. Levy and Goldberg (2014) showed that word2vec effectively computes a rank-$d$ factorization $VU^T\approx\text{PMI}-\ln K$ of the pointwise-mutual-information matrix: LSA with a better matrix, far more text, and SGD instead of a full SVD.</p>
+    <p>The payoff is generalization: a classifier trained on "great movie" and "terrible film" can call "excellent film" positive, because $v(\text{excellent})\approx v(\text{great})$. The limits: one vector per word (no context), averaging ignores order, and vectors copy biases in the training text.</p>
+
+    <h2>4. Reading in order: recurrent networks</h2>
+    $$h_t=\tanh(Wh_{t-1}+Ue_t+b),\qquad p_t=\operatorname{softmax}(W_{\text{out}}h_t).$$
+    <p>The same weights at every step handle text of any length, and order now matters. But the gradient across $k$ steps is a product $D_tW\cdot D_{t-1}W\cdots$ of the same matrix: power iteration again, so long-range dependencies vanish or explode (clip gradients for the latter). The LSTM (Hochreiter and Schmidhuber, 1997) updates its memory by <em>adding</em>, $c_t=f_t\odot c_{t-1}+i_t\odot\tilde c_t$, with sigmoid gates; with $f_t\approx1$ the gradient passes unchanged, like a residual connection. Encoder–decoder translation (2014) squeezed a whole sentence into one vector; Bahdanau, Cho and Bengio (2014) removed that bottleneck by letting the decoder take a softmax-weighted average of all encoder states: the first attention.</p>
+
+    <h2>5. Transformers</h2>
+    <p>In 2017 Vaswani et al. dropped the recurrence and kept the attention (details in the <a href="lecture-20.html">Nov 19 notes</a>). Every word reaches every other in one step instead of $n-1$ multiplications by $W$, and all words are processed at once as large matrix products, a good fit for GPUs; the cost is an $n\times n$ attention matrix. After a few layers, the two "bank"s in "river bank" and "deposited cash at the bank" have different vectors: order, similar meaning and context are all addressed. The two families differ only in the attention mask: <strong>encoders</strong> (BERT) let every word see both sides; <strong>decoders</strong> (GPT, Claude) use a lower-triangular causal mask.</p>
+
+    <h2>6–7. BERT, GPT and scaling</h2>
+    <p><strong>BERT</strong> (Devlin et al., Google, 2018; 110M and 340M parameters) is pretrained by filling in masked tokens (the hidden words are free labels) and fine-tuned per task by putting logistic regression on its 768-number summary vector: the Part 1 classifier, with learned features instead of counts.</p>
+    <p><strong>GPT</strong> keeps only the next-token objective of Nov 19 and scales it: 117M (2018), 1.5B (2019), 175B parameters (2020). At scale, models learn from the prompt itself (in-context learning; Brown et al., 2020). Test loss falls as a power law in compute, $L\approx aC^{-\alpha}$, i.e. a straight line $\ln L\approx\ln a-\alpha\ln C$ fit by least squares on log-log axes (Kaplan et al., 2020). For a budget $C\approx6ND$, Chinchilla (Hoffmann et al., 2022) found it better to grow parameters $N$ and tokens $D$ together, about 20 tokens per parameter: a constrained optimization problem.</p>
+    <h3>Why decoders became the general-purpose model</h3>
+    <ul>
+      <li><strong>More signal per sentence:</strong> a decoder predicts every token in one pass (about 1,000 training signals per 1,000 tokens vs about 150 for 15% masking).</li>
+      <li><strong>One interface:</strong> every task is "continue this text"; no new head or labeled data per task.</li>
+      <li><strong>Cheap generation:</strong> earlier positions never see later ones, so their keys and values are cached (the KV cache) instead of recomputed.</li>
+    </ul>
+    <p>Encoders did not disappear; they still power search, classification and retrieval.</p>
+
+    <h2>8. From predictor to assistant</h2>
+    <p>A base model continues internet text; asked a question, it may produce more questions. Four stages turn it into an assistant:</p>
+    <div class="table-scroll"><table>
+      <tr><th>Stage</th><th>What happens</th><th>The math</th></tr>
+      <tr><td>1. Pretraining</td><td>Next-token prediction on trillions of tokens</td><td>Cross-entropy, backprop, Adam</td></tr>
+      <tr><td>2. Supervised fine-tuning</td><td>People write ideal assistant replies to realistic requests</td><td>Same loss, counted only on assistant tokens</td></tr>
+      <tr><td>3. Preference training</td><td>People (or AI judges) pick the better of two responses</td><td>Reward model + RL, or DPO</td></tr>
+      <tr><td>4. The harness</td><td>System instructions, tools, memory, safety checks around the model</td><td>Software, plus classifiers</td></tr>
+    </table></div>
+    <p>A conversation is just one long token sequence with special tokens marking who speaks. Judging is easier than writing, so preference data scales better than demonstrations. The <strong>reward model</strong> is logistic regression on comparisons (Bradley–Terry, 1952):</p>
+    $$P(A\succ B)=\sigma\bigl(r(A)-r(B)\bigr),\qquad \text{loss}=-\ln\sigma\bigl(r(\text{chosen})-r(\text{rejected})\bigr).$$
+    <p>For example $r(A)=1.2$, $r(B)=0.2$ gives $P(A\succ B)=\sigma(1)\approx0.73$ and loss $\approx0.31$. RLHF then maximizes average reward minus $\beta\,\mathrm{KL}(\pi\,\|\,\pi_{\text{SFT}})$; the policy-gradient update $\nabla\,\mathbb E[r]=\mathbb E[(r-b)\nabla\ln\pi(\text{response})]$ is the familiar log-likelihood step, weighted by how much better than average each sample scored. Optimizing a proxy too hard invites reward hacking (padding, flattery): Goodhart's law, and overfitting again. <strong>Constitutional AI</strong> (Anthropic, Bai et al., 2022) uses written principles for self-critique and AI-generated comparisons (RLAIF), with people writing the principles and evaluating results. <strong>DPO</strong> (Rafailov et al., 2023) trains directly on comparisons, again a sigmoid of a score difference. In InstructGPT (Ouyang et al., 2022), labelers preferred a 1.3B-parameter model trained with human feedback over the 175B GPT-3.</p>
+
+    <h2>9. The harness</h2>
+    <p>The model only maps a token sequence to next-token probabilities. The <strong>harness</strong> builds the input (system prompt + history + your message), runs the sampling loop, executes tools, and applies safety checks. The context window is the model's working memory; attention costs grow like $n^2$, so it has a hard limit, and "memory" across chats is notes the harness inserts as text. A tool call is a few generated tokens in an agreed format; the harness runs the code or search and pastes the result back. An <strong>agent</strong> runs this loop many times toward a goal, which is what you did in Week 3 with Problem Set 1. <strong>Retrieval</strong> brings Part 1 full circle: embed passages and the question, rank by cosine, and paste the best passages into the context. Safety checks are classifiers too, $P(\text{violation}\mid\text{text})=\sigma(w^Th)$, with the usual threshold trade-off.</p>
+    <div class="warning-banner">
+      <strong>What follows from "predict the next token":</strong> confident mistakes (a plausible false citation scores well as text), a knowledge cutoff (recent facts come only from the context), unreliable exact computation without tools, and biases inherited from training text and human feedback. Check important facts.
+    </div>
+
+    <h2>The whole evolution, one change at a time</h2>
+    <div class="table-scroll"><table>
+      <tr><th>Model</th><th>The one change</th><th>Course tool</th></tr>
+      <tr><td>Bag of words, TF-IDF</td><td>Text becomes a count vector</td><td>Logistic regression, cosine</td></tr>
+      <tr><td>LSA</td><td>Compress counts to $k$ topics</td><td>Truncated SVD</td></tr>
+      <tr><td>$n$-grams</td><td>Predict the next word from the last few</td><td>Markov chains, likelihood</td></tr>
+      <tr><td>word2vec</td><td>One dense vector per word</td><td>Logistic regression, low-rank fit</td></tr>
+      <tr><td>RNN, LSTM</td><td>Read in order with a memory vector</td><td>Backprop, power iteration</td></tr>
+      <tr><td>Transformer</td><td>Attention instead of recurrence</td><td>Softmax, matrix products</td></tr>
+      <tr><td>BERT</td><td>Pretrain an encoder by filling blanks</td><td>Cross-entropy</td></tr>
+      <tr><td>GPT-3</td><td>Scale a decoder; learn from the prompt</td><td>Log-log least squares</td></tr>
+      <tr><td>Claude, ChatGPT</td><td>Train on demonstrations and preferences; add a harness</td><td>Cross-entropy, logistic regression</td></tr>
+    </table></div>
+
+    <h2>Questions for discussion</h2>
+    <ul>
+      <li>Bag of words and BERT can both feed logistic regression. What exactly is different about the features?</li>
+      <li>Why did transformers replace LSTMs, given that LSTMs had already solved much of the vanishing-gradient problem?</li>
+      <li>The reward model is logistic regression on comparisons. What could go wrong if most raters share the same blind spot?</li>
+      <li>Which parts of an assistant's behavior come from the weights, and which from the harness?</li>
+      <li>Who should write the principles in a "constitution", and how should disagreements be resolved?</li>
+      <li>Where in this course would you trust an assistant's answer without checking it? Where not?</li>
+    </ul>
+
+    <h2>Try it in MATLAB</h2>
+    <ul>
+      <li><strong>Bag-of-words sentiment.</strong> Build count vectors for a few dozen short reviews, fit logistic regression, list the largest-weight words, and find reviews it gets wrong.</li>
+      <li><strong>TF-IDF search and LSA.</strong> Make a TF-IDF matrix of your course notes, rank passages by cosine to a query, then repeat with a rank-$k$ SVD. Which finds synonyms?</li>
+      <li><strong>A Markov-chain writer.</strong> Estimate a bigram matrix from a book, generate text by a random walk, compute test perplexity, and find the stationary distribution by power iteration.</li>
+      <li><strong>A tiny reward model.</strong> Give five items hidden scores, simulate noisy pairwise preferences, and recover the scores by fitting $\sigma(r_A-r_B)$ with gradient descent.</li>
+    </ul>
+
+    <h2>Main takeaways</h2>
+    <div class="takeaways"><ul>
+      <li>Every generation of language model is a new way of turning text into vectors, fit with tools from this course.</li>
+      <li>Count vectors, the SVD and Markov chains explain the pre-neural era; word2vec is logistic regression and a low-rank factorization.</li>
+      <li>Attention removed the recurrent bottleneck; the causal decoder became the single general model that writes.</li>
+      <li>Assistants are next-token predictors fine-tuned on demonstrations and preferences, and the reward model is logistic regression.</li>
+      <li>The product you use is model + harness: system prompt, tools, retrieval and safety classifiers around the trained weights.</li>
+    </ul></div>
+
+    <h2>Further reading</h2>
+    <p class="sources">Jurafsky and Martin, <em>Speech and Language Processing</em> (3rd edition drafts, free online). Landmark papers: Mikolov et al. (2013); Vaswani et al. (2017); Devlin et al. (2018); Brown et al. (2020). Scaling: Kaplan et al. (2020); Hoffmann et al. (2022). Training assistants: Ouyang et al. (2022); Bai et al., Constitutional AI (2022); Rafailov et al., DPO (2023).</p>
+
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="note-nav">
+    <a href="lecture-20.html">← Previous lecture</a>
+    <a href="lecture-22.html">Next lecture →</a>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    PHYS 5211 · Introduction to Scientific Computing in the Era of AI · Northeastern University · Fall 2026
+  </div>
+</footer>
+
+<!-- KaTeX renders $...$ (inline) and $$...$$ (display) math automatically. Keep these three tags. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.21/contrib/auto-render.min.js"></script>
+<script>
+  document.addEventListener("DOMContentLoaded", function() {
+    renderMathInElement(document.body, {
+      delimiters: [
+        {left: "$$", right: "$$", display: true},
+        {left: "$", right: "$", display: false}
+      ]
+    });
+  });
+</script>
+
+</body>
+</html>
